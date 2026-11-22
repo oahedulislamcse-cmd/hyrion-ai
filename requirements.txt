@@ -1,0 +1,6 @@
+pandas
+pyarrow
+datasets
+matplotlib
+scikit-learn
+ipykernel

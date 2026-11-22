@@ -1,0 +1,62 @@
+{
+  "total_rows": 8000,
+  "rows_per_split": {
+    "train": 6241,
+    "test": 1759
+  },
+  "label_counts": {
+    "No Fit": 4000,
+    "Potential Fit": 2000,
+    "Good Fit": 2000
+  },
+  "label_share_by_split": {
+    "test": {
+      "Good Fit": 0.26,
+      "No Fit": 0.487,
+      "Potential Fit": 0.252
+    },
+    "train": {
+      "Good Fit": 0.247,
+      "No Fit": 0.504,
+      "Potential Fit": 0.249
+    }
+  },
+  "unique_resumes": 643,
+  "unique_jds": 351,
+  "pairs_per_jd": {
+    "min": 1,
+    "median": 16.0,
+    "max": 111
+  },
+  "duplicate_pairs_same_label": 1,
+  "pairs_with_conflicting_labels": 6,
+  "empty_resumes": 0,
+  "empty_jds": 0,
+  "resume_words": {
+    "count": 643.0,
+    "mean": 722.9,
+    "std": 382.7,
+    "min": 84.0,
+    "25%": 521.0,
+    "50%": 643.0,
+    "75%": 810.0,
+    "max": 3134.0
+  },
+  "jd_words": {
+    "count": 351.0,
+    "mean": 371.1,
+    "std": 246.7,
+    "min": 11.0,
+    "25%": 184.0,
+    "50%": 313.0,
+    "75%": 518.5,
+    "max": 1254.0
+  },
+  "train_test_overlap": {
+    "shared_resumes": 476,
+    "shared_jds": 0,
+    "shared_pairs": 0,
+    "test_rows_with_resume_seen_in_train": 1758,
+    "test_rows_with_jd_seen_in_train": 0
+  }
+}
