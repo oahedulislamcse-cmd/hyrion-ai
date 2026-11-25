@@ -4,3 +4,8 @@ datasets
 matplotlib
 scikit-learn
 ipykernel
+pydantic
+python-dotenv
+groq
+pytest
+openai

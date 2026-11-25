@@ -1,0 +1,74 @@
+{
+  "seed": 42,
+  "cleaning": {
+    "rows_before": 8000,
+    "conflicting_pairs_removed": 6,
+    "rows_after": 7987
+  },
+  "short_jobs_flagged": 12,
+  "main_split": {
+    "test": {
+      "rows": 1759,
+      "jobs": 71,
+      "resumes": 477,
+      "labels": {
+        "No Fit": 857,
+        "Good Fit": 458,
+        "Potential Fit": 444
+      }
+    },
+    "train": {
+      "rows": 5171,
+      "jobs": 238,
+      "resumes": 633,
+      "labels": {
+        "No Fit": 2626,
+        "Potential Fit": 1341,
+        "Good Fit": 1204
+      }
+    },
+    "val": {
+      "rows": 1057,
+      "jobs": 42,
+      "resumes": 398,
+      "labels": {
+        "No Fit": 510,
+        "Good Fit": 334,
+        "Potential Fit": 213
+      }
+    }
+  },
+  "strict_split": {
+    "test": {
+      "rows": 411,
+      "jobs": 66,
+      "resumes": 95,
+      "labels": {
+        "No Fit": 196,
+        "Potential Fit": 108,
+        "Good Fit": 107
+      }
+    },
+    "train": {
+      "rows": 4165,
+      "jobs": 238,
+      "resumes": 538,
+      "labels": {
+        "No Fit": 2184,
+        "Potential Fit": 1051,
+        "Good Fit": 930
+      }
+    },
+    "val": {
+      "rows": 831,
+      "jobs": 41,
+      "resumes": 331,
+      "labels": {
+        "No Fit": 397,
+        "Good Fit": 265,
+        "Potential Fit": 169
+      }
+    }
+  },
+  "strict_excluded_rows": 2580
+}
