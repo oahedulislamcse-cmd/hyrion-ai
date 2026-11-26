@@ -9,3 +9,5 @@ python-dotenv
 groq
 pytest
 openai
+rank-bm25
+rapidfuzz
