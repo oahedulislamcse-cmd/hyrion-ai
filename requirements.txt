@@ -11,3 +11,6 @@ pytest
 openai
 rank-bm25
 rapidfuzz
+xgboost
+optuna
+shap
