@@ -4,7 +4,7 @@ import os
 import time
 
 from dotenv import load_dotenv
-from openai import OpenAI, RateLimitError
+from openai import BadRequestError, OpenAI, RateLimitError
 from pydantic import BaseModel, ValidationError
 
 load_dotenv()  # reads GROQ_API_KEY from the .env file
@@ -66,4 +66,6 @@ class LLMClient:
                 time.sleep(20 * attempt)  # wait longer after each rate-limit hit
             except (json.JSONDecodeError, ValidationError) as error:
                 last_error = error  # bad JSON or wrong fields: try again
+            except BadRequestError as error:
+                last_error = error  # Groq could not produce valid JSON (400): try again
         raise ExtractionFailed(f"No valid result after {max_retries} attempts: {last_error}")
