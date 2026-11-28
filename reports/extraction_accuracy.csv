@@ -1,0 +1,6 @@
+field,extracted,correct,wrong,missed,precision,recall,f1,precision_without_check,check_dropped_wrong,check_dropped_correct
+skills,9,8,1,0,0.889,1.0,0.941,0.889,0,0
+education,0,0,0,0,,,,,0,0
+experience,0,0,0,0,,,,,0,0
+certifications,0,0,0,0,,,,,0,0
+ALL,9,8,1,0,0.889,1.0,0.941,0.889,0,0

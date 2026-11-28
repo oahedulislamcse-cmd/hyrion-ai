@@ -1,0 +1,67 @@
+[
+  {
+    "field": "skills",
+    "extracted": 9,
+    "correct": 8,
+    "wrong": 1,
+    "missed": 0,
+    "precision": 0.889,
+    "recall": 1.0,
+    "f1": 0.941,
+    "precision_without_check": 0.889,
+    "check_dropped_wrong": 0,
+    "check_dropped_correct": 0
+  },
+  {
+    "field": "education",
+    "extracted": 0,
+    "correct": 0,
+    "wrong": 0,
+    "missed": 0,
+    "precision": NaN,
+    "recall": NaN,
+    "f1": NaN,
+    "precision_without_check": NaN,
+    "check_dropped_wrong": 0,
+    "check_dropped_correct": 0
+  },
+  {
+    "field": "experience",
+    "extracted": 0,
+    "correct": 0,
+    "wrong": 0,
+    "missed": 0,
+    "precision": NaN,
+    "recall": NaN,
+    "f1": NaN,
+    "precision_without_check": NaN,
+    "check_dropped_wrong": 0,
+    "check_dropped_correct": 0
+  },
+  {
+    "field": "certifications",
+    "extracted": 0,
+    "correct": 0,
+    "wrong": 0,
+    "missed": 0,
+    "precision": NaN,
+    "recall": NaN,
+    "f1": NaN,
+    "precision_without_check": NaN,
+    "check_dropped_wrong": 0,
+    "check_dropped_correct": 0
+  },
+  {
+    "field": "ALL",
+    "extracted": 9,
+    "correct": 8,
+    "wrong": 1,
+    "missed": 0,
+    "precision": 0.889,
+    "recall": 1.0,
+    "f1": 0.941,
+    "precision_without_check": 0.889,
+    "check_dropped_wrong": 0,
+    "check_dropped_correct": 0
+  }
+]
