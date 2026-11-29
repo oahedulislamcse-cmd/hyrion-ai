@@ -1,6 +1,7 @@
 """One small wrapper around any OpenAI-compatible chat API (Groq now, Ollama optionally later)."""
 import json
 import os
+import re
 import time
 
 from dotenv import load_dotenv
@@ -13,6 +14,7 @@ PROVIDERS = {
     "groq": {"base_url": "https://api.groq.com/openai/v1", "key_env": "GROQ_API_KEY", "model": "openai/gpt-oss-20b"},
     "ollama": {"base_url": "http://localhost:11434/v1", "key_env": None, "model": "gpt-oss:20b"},
 }
+WAIT_PATTERN = re.compile(r"try again in (?:(\d+)m)?([\d.]+)s")
 
 
 class ExtractionFailed(Exception):
@@ -27,12 +29,14 @@ class LLMClient:
             raise RuntimeError(f"{config['key_env']} is missing. Add it to your .env file.")
         self.provider = provider
         self.model = model or config["model"]
+        # max_retries=0: we handle retries ourselves, so every error is visible
         self.client = OpenAI(base_url=config["base_url"], api_key=api_key, max_retries=0, timeout=90)
 
     def extract(self, system_prompt: str, text: str, schema_model: type, max_retries: int = 3) -> tuple:
         """Ask the LLM to fill schema_model from text. Returns (validated object, usage info)."""
         request = {
             "model": self.model,
+            "temperature": 0,
             "max_tokens": 3000,
             "messages": [
                 {"role": "system", "content": system_prompt},
@@ -47,7 +51,9 @@ class LLMClient:
             request["extra_body"] = {"reasoning_effort": "low"}  # fewer hidden reasoning tokens
 
         last_error = None
-        for attempt in range(1, max_retries + 1):
+        attempt = 0
+        while attempt < max_retries:
+            attempt += 1
             try:
                 response = self.client.chat.completions.create(**request)
                 content = response.choices[0].message.content or ""
@@ -62,10 +68,16 @@ class LLMClient:
                 }
             except RateLimitError as error:
                 last_error = error
-                print(f"  Rate limit (attempt {attempt}): {error}")
-                time.sleep(20 * attempt)  # wait longer after each rate-limit hit
+                message = str(error)
+                if "per day" in message.lower():
+                    break  # daily limit: the batch script stops or waits
+                match = WAIT_PATTERN.search(message)
+                wait = (int(match.group(1) or 0) * 60 + float(match.group(2)) + 1) if match else 20
+                print(f"  Per-minute limit: waiting {wait:.0f}s")
+                time.sleep(wait)
+                attempt -= 1  # per-minute waits do not use up an attempt
             except (json.JSONDecodeError, ValidationError) as error:
                 last_error = error  # bad JSON or wrong fields: try again
             except BadRequestError as error:
                 last_error = error  # Groq could not produce valid JSON (400): try again
-        raise ExtractionFailed(f"No valid result after {max_retries} attempts: {last_error}")
+        raise ExtractionFailed(f"No valid result after {attempt} attempts: {last_error}")
