@@ -4,23 +4,61 @@ Rules:
 - No personal identifiers (name, email, phone, gender, age) in these schemas.
 - Every extracted item carries an 'evidence' quote copied from the source text.
 - The LLM extracts dates; Python computes years of experience later.
+- Validation is forgiving where safe: unusual degree names are mapped, missing fields are filled.
+  (This does not change the JSON schema sent to the LLM.)
 """
 import re
-from typing import List, Literal, Optional
+from typing import List, Literal, Optional, get_origin
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-SCHEMA_VERSION = "1.0"
+SCHEMA_VERSION = "1.1"
 
 DegreeLevel = Literal["none", "high_school", "diploma", "bachelor", "master", "phd", "unknown"]
 
+_DEGREE_LEVELS = {"none", "high_school", "diploma", "bachelor", "master", "phd", "unknown"}
+_DEGREE_SYNONYMS = {
+    "highschool": "high_school", "secondary": "high_school", "ged": "high_school", "ssc": "high_school", "hsc": "high_school",
+    "associate": "diploma", "associates": "diploma", "associatedegree": "diploma", "certificate": "diploma",
+    "certification": "diploma", "vocational": "diploma", "diploma": "diploma",
+    "bachelors": "bachelor", "bachelorsdegree": "bachelor", "bsc": "bachelor", "bs": "bachelor", "ba": "bachelor",
+    "be": "bachelor", "btech": "bachelor", "undergraduate": "bachelor",
+    "masters": "master", "mastersdegree": "master", "msc": "master", "ms": "master", "ma": "master",
+    "mba": "master", "mtech": "master", "postgraduate": "master",
+    "doctorate": "phd", "doctoral": "phd",
+}
 _DATE_PATTERN = re.compile(r"^\d{4}(-(0[1-9]|1[0-2]))?$")
 _PRESENT_WORDS = {"present", "current", "now", "till date", "to date", "ongoing"}
 
 
+def coerce_degree(value) -> str:
+    """'Associate' -> 'diploma', 'BSc' -> 'bachelor', unrecognised -> 'unknown'."""
+    if value is None:
+        return "unknown"
+    text = str(value).strip().lower()
+    if text in _DEGREE_LEVELS:
+        return text
+    return _DEGREE_SYNONYMS.get(re.sub(r"[^a-z]", "", text), "unknown")
+
+
 class _Strict(BaseModel):
-    """Base class: reject any field that is not in the schema."""
+    """Base class: reject unknown fields; fill missing ones ([] for lists, '' for text, else null)."""
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="before")
+    @classmethod
+    def fill_missing(cls, data):
+        if isinstance(data, dict):
+            data = dict(data)
+            for name, field in cls.model_fields.items():
+                if name not in data:
+                    if get_origin(field.annotation) is list:
+                        data[name] = []
+                    elif field.annotation is str:
+                        data[name] = ""
+                    else:
+                        data[name] = None
+        return data
 
 
 class Skill(_Strict):
@@ -34,6 +72,11 @@ class Education(_Strict):
     institution: Optional[str] = Field(description="Kept for display only; never a model feature")
     graduation_year: Optional[int] = Field(description="Four-digit year, or null")
     evidence: str = Field(description="Short exact quote from the text")
+
+    @field_validator("degree_level", mode="before")
+    @classmethod
+    def normalize_degree(cls, value):
+        return coerce_degree(value)
 
     @field_validator("graduation_year")
     @classmethod
@@ -93,3 +136,8 @@ class JobProfile(_Strict):
     required_degree_level: DegreeLevel
     preferred_fields_of_study: List[str]
     required_certifications: List[str]
+
+    @field_validator("required_degree_level", mode="before")
+    @classmethod
+    def normalize_degree(cls, value):
+        return coerce_degree(value)

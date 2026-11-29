@@ -31,10 +31,15 @@ def test_valid_candidate_parses():
     assert profile.experience[0].end == "present"  # 'Present' normalized
 
 
-def test_unknown_degree_level_rejected():
-    bad = {**VALID_CANDIDATE, "education": [{**VALID_CANDIDATE["education"][0], "degree_level": "BSc"}]}
-    with pytest.raises(ValidationError):
-        CandidateProfile.model_validate(bad)
+def test_degree_names_are_normalized():
+    for raw, expected in [("associate", "diploma"), ("BSc", "bachelor"), ("Masters", "master"), ("something odd", "unknown")]:
+        data = {**VALID_CANDIDATE, "education": [{**VALID_CANDIDATE["education"][0], "degree_level": raw}]}
+        assert CandidateProfile.model_validate(data).education[0].degree_level == expected
+
+
+def test_missing_list_field_is_filled():
+    data = {key: value for key, value in VALID_CANDIDATE.items() if key != "projects"}
+    assert CandidateProfile.model_validate(data).projects == []
 
 
 def test_extra_field_rejected():

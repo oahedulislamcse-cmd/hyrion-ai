@@ -21,6 +21,12 @@ class ExtractionFailed(Exception):
     """Raised when the LLM gives no valid answer after all retries."""
 
 
+def is_empty(result) -> bool:
+    """True when every list in the result is empty: the LLM silently gave up."""
+    lists = [value for _, value in result if isinstance(value, list)]
+    return bool(lists) and not any(lists)
+
+
 class LLMClient:
     def __init__(self, provider: str = "groq", model: str = None):
         config = PROVIDERS[provider]
@@ -58,10 +64,16 @@ class LLMClient:
                 response = self.client.chat.completions.create(**request)
                 content = response.choices[0].message.content or ""
                 result = schema_model.model_validate(json.loads(content))
+                if is_empty(result):
+                    last_error = ValueError("the LLM returned an empty profile")
+                    if self.provider == "groq":
+                        request["extra_body"] = {"reasoning_effort": "medium"}  # think harder on retry
+                    continue
                 usage = response.usage
                 return result, {
                     "model": self.model,
                     "attempts": attempt,
+                    "reasoning_effort": request.get("extra_body", {}).get("reasoning_effort"),
                     "prompt_tokens": usage.prompt_tokens if usage else None,
                     "completion_tokens": usage.completion_tokens if usage else None,
                     "total_tokens": usage.total_tokens if usage else None,
