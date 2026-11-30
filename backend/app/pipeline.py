@@ -1,4 +1,4 @@
-"""The full Hyrion AI pipeline for one resume + one job description."""
+"""The Hyrion AI pipeline: prepare a job once, then score any number of resumes against it."""
 import hashlib
 import json
 import math
@@ -38,6 +38,16 @@ def _clean(value):
     if isinstance(value, float):
         return round(value, 4)
     return value
+
+
+def job_summary(job_profile: dict) -> dict:
+    return {
+        "job_title": job_profile.get("job_title"),
+        "required_skills": [s["name"] for s in job_profile.get("required_skills", [])],
+        "preferred_skills": [s["name"] for s in job_profile.get("preferred_skills", [])],
+        "min_years_experience": job_profile.get("min_years_experience"),
+        "required_degree_level": job_profile.get("required_degree_level"),
+    }
 
 
 class HyrionPipeline:
@@ -83,19 +93,23 @@ class HyrionPipeline:
         negative = sorted([i for i in items if i["effect"] < 0], key=lambda i: i["effect"])[:k]
         return {"positive": positive, "negative": negative}
 
-    def analyze(self, resume_filename: str, resume_bytes: bytes, job_description: str) -> dict:
-        start = time.time()
-        resume_text = read_document(resume_filename, resume_bytes)
-        resume_text, removed = redact_contacts(resume_text)
+    def prepare_job(self, job_description: str) -> dict:
+        """Extract the job's requirements once. Returns the job profile as a dict."""
         job_text = clean_text(job_description or "")
         if len(job_text) < MIN_JOB_CHARS:
             raise InvalidDocument("Please paste the full job description (at least 100 characters).")
+        job, _ = self._extract("job", job_text, JobProfile, JOB_PROMPT)
+        return job.model_dump()
 
+    def score_candidate(self, resume_filename: str, resume_bytes: bytes, job_profile: dict) -> dict:
+        """Read, extract and score one resume against a prepared job."""
+        start = time.time()
+        resume_text = read_document(resume_filename, resume_bytes)
+        resume_text, removed = redact_contacts(resume_text)
         candidate, resume_cached = self._extract("resume", resume_text, CandidateProfile, RESUME_PROMPT)
-        job, job_cached = self._extract("job", job_text, JobProfile, JOB_PROMPT)
 
         today = date.today()
-        features, details = build_features(candidate.model_dump(), job.model_dump(), self.normalizer,
+        features, details = build_features(candidate.model_dump(), job_profile, self.normalizer,
                                            reference=(today.year, today.month))
         X = pd.DataFrame([features])[FEATURE_NAMES]
         score = float(self.model.predict_proba(X)[0, 1])
@@ -115,16 +129,13 @@ class HyrionPipeline:
                 "total_years_experience": _clean(features["total_years_exp"]),
                 "highest_degree": None if math.isnan(degree) else DEGREE_NAMES.get(int(degree)),
             },
-            "job_summary": {
-                "job_title": job.job_title,
-                "required_skills": [s.name for s in job.required_skills],
-                "preferred_skills": [s.name for s in job.preferred_skills],
-                "min_years_experience": job.min_years_experience,
-                "required_degree_level": job.required_degree_level,
-            },
+            "job_summary": job_summary(job_profile),
             "features": {name: _clean(value) for name, value in features.items()},
             "meta": {**self.info(), "shap_base_value": round(base, 4), "contacts_removed": removed,
-                     "llm_cache_hits": {"resume": resume_cached, "job": job_cached},
-                     "seconds": round(time.time() - start, 1)},
+                     "llm_cache_hit": resume_cached, "seconds": round(time.time() - start, 1)},
             "disclaimer": DISCLAIMER,
         }
+
+    def analyze(self, resume_filename: str, resume_bytes: bytes, job_description: str) -> dict:
+        """One resume + one job description, in one call."""
+        return self.score_candidate(resume_filename, resume_bytes, self.prepare_job(job_description))

@@ -9,3 +9,5 @@ data/processed/
 data/knowledge_base/
 models/
 data/gold/
+data/app/
+data/samples/
