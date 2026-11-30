@@ -17,3 +17,7 @@ shap
 openpyxl
 pymupdf
 python-docx
+fastapi
+uvicorn[standard]
+python-multipart
+httpx
