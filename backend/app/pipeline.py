@@ -106,6 +106,7 @@ class HyrionPipeline:
         start = time.time()
         resume_text = read_document(resume_filename, resume_bytes)
         resume_text, removed = redact_contacts(resume_text)
+        resume_hash = hashlib.sha256(resume_text.encode("utf-8")).hexdigest()[:32]  # fingerprint for duplicates
         candidate, resume_cached = self._extract("resume", resume_text, CandidateProfile, RESUME_PROMPT)
 
         today = date.today()
@@ -132,7 +133,8 @@ class HyrionPipeline:
             "job_summary": job_summary(job_profile),
             "features": {name: _clean(value) for name, value in features.items()},
             "meta": {**self.info(), "shap_base_value": round(base, 4), "contacts_removed": removed,
-                     "llm_cache_hit": resume_cached, "seconds": round(time.time() - start, 1)},
+                     "llm_cache_hit": resume_cached, "resume_hash": resume_hash,
+                     "seconds": round(time.time() - start, 1)},
             "disclaimer": DISCLAIMER,
         }
 

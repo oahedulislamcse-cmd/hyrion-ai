@@ -33,7 +33,7 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL) -> FastAPI:
             app.state.pipeline = HyrionPipeline()
         yield
 
-    app = FastAPI(title="Hyrion AI API", version="0.2.0", lifespan=lifespan,
+    app = FastAPI(title="Hyrion AI API", version="0.3.0", lifespan=lifespan,
                   description="Resume-job suitability scoring with LLM + RAG extraction, XGBoost and SHAP.")
     app.state.pipeline = pipeline
     app.state.sessions = make_session_factory(database_url)
@@ -106,13 +106,26 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL) -> FastAPI:
                 except ExtractionFailed as error:
                     results.append({"filename": name, "ok": False, "error": _llm_error(error).detail})
                     continue
-                candidate = Candidate(job_id=job_id, filename=name, score=result["score"],
+
+                resume_hash = result.get("meta", {}).get("resume_hash")
+                existing = None
+                if resume_hash:
+                    existing = session.scalar(select(Candidate.id).where(
+                        Candidate.job_id == job_id, Candidate.content_hash == resume_hash))
+                if existing is not None:
+                    results.append({"filename": name, "ok": False, "duplicate_of": existing,
+                                    "error": f"This resume is already uploaded for this job (candidate {existing})."})
+                    continue
+
+                candidate = Candidate(job_id=job_id, filename=name, content_hash=resume_hash, score=result["score"],
                                       result_json=json.dumps(result), created_at=now())
                 session.add(candidate)
                 session.commit()
                 results.append({"filename": name, "ok": True, "candidate_id": candidate.id, "score": result["score"]})
             return {"job_id": job_id, "processed": len(files),
-                    "succeeded": sum(r["ok"] for r in results), "results": results}
+                    "succeeded": sum(r["ok"] for r in results),
+                    "duplicates_skipped": sum("duplicate_of" in r for r in results),
+                    "results": results}
 
     @app.get("/jobs/{job_id}/ranking")
     def ranking(job_id: int):

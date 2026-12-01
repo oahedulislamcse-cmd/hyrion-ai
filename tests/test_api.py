@@ -1,4 +1,5 @@
 """API tests with a fake pipeline and a temporary database (no LLM calls, no tokens used)."""
+import hashlib
 import sys
 from pathlib import Path
 
@@ -28,7 +29,8 @@ class FakePipeline:
         text = read_document(filename, data)  # real file checks
         score = 0.9 if "Selenium" in text else 0.2
         return {"score": score, "recommendation": "test", "features": {"req_skill_coverage": score},
-                "skills": {"missing_required": []}, "reasons": {"positive": [], "negative": []}}
+                "skills": {"missing_required": []}, "reasons": {"positive": [], "negative": []},
+                "meta": {"resume_hash": hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]}}
 
     def analyze(self, filename, data, description):
         return self.score_candidate(filename, data, self.prepare_job(description))
@@ -77,6 +79,19 @@ def test_job_workflow_ranks_and_deletes(client):
     assert client.get(f"/candidates/{candidate_id}").json()["filename"] == "strong.txt"
     assert client.delete(f"/candidates/{candidate_id}").status_code == 200
     assert len(client.get(f"/jobs/{job['id']}/ranking").json()["candidates"]) == 1
+
+
+def test_duplicate_resume_is_skipped(client):
+    job = client.post("/jobs", data={"title": "QA Engineer", "description": JOB}).json()
+    first = client.post(f"/jobs/{job['id']}/candidates", files=[("files", ("cv.txt", STRONG, "text/plain"))]).json()
+    second = client.post(f"/jobs/{job['id']}/candidates", files=[
+        ("files", ("cv_copy.txt", STRONG, "text/plain")),  # same text, new file name
+        ("files", ("other.txt", WEAK, "text/plain")),
+    ]).json()
+    assert first["succeeded"] == 1
+    assert second["succeeded"] == 1 and second["duplicates_skipped"] == 1
+    assert second["results"][0]["duplicate_of"] == first["results"][0]["candidate_id"]
+    assert len(client.get(f"/jobs/{job['id']}/ranking").json()["candidates"]) == 2
 
 
 def test_unknown_job_returns_404(client):

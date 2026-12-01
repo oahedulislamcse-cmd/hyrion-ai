@@ -1,12 +1,13 @@
 """SQLite storage for jobs and candidates (SQLAlchemy 2.0).
 
-Privacy: resume files and resume text are never stored, only the filename and the analysis result.
+Privacy: resume files and resume text are never stored, only the filename, a text fingerprint
+(to detect duplicates) and the analysis result.
 """
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
-from sqlalchemy import Float, ForeignKey, String, Text, create_engine
+from sqlalchemy import Float, ForeignKey, String, Text, create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -36,6 +37,7 @@ class Candidate(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"))
     filename: Mapped[str] = mapped_column(String(255))
+    content_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)  # fingerprint of the resume text
     score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     result_json: Mapped[str] = mapped_column(Text)  # the full analysis
     created_at: Mapped[str] = mapped_column(String(32))
@@ -48,4 +50,8 @@ def make_session_factory(database_url: str = DEFAULT_DB_URL):
         Path(database_url.replace("sqlite:///", "", 1)).parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(database_url, connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
+    columns = {column["name"] for column in inspect(engine).get_columns("candidates")}
+    if "content_hash" not in columns:  # databases created before this column existed
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE candidates ADD COLUMN content_hash VARCHAR(64)"))
     return sessionmaker(bind=engine, expire_on_commit=False)
