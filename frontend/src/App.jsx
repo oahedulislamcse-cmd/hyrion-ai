@@ -1,122 +1,160 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useState } from "react";
+import { createJob, listJobs } from "./api";
+import "./App.css";
 
-function App() {
-  const [count, setCount] = useState(0)
+const MIN_DESCRIPTION = 100;
 
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+function formatDate(iso) {
+  return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 
-export default App
+function CreateJobForm({ onCreated }) {
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const length = description.trim().length;
+  const tooShort = length < MIN_DESCRIPTION;
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError("");
+    setSaving(true);
+    try {
+      const job = await createJob(title.trim(), description.trim());
+      setTitle("");
+      setDescription("");
+      onCreated(job);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="card" onSubmit={handleSubmit}>
+      <h2>Create a job</h2>
+      <label>
+        Job title
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="e.g. QA Automation Engineer"
+          maxLength={200}
+          disabled={saving}
+        />
+      </label>
+      <label>
+        Job description
+        <textarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          rows={12}
+          placeholder="Paste the full job description, including requirements and responsibilities."
+          disabled={saving}
+        />
+      </label>
+      <p className="hint">
+        {length} characters{tooShort ? ` (at least ${MIN_DESCRIPTION} needed)` : ""}
+      </p>
+      {error && <p className="error">{error}</p>}
+      <button type="submit" disabled={saving || !title.trim() || tooShort}>
+        {saving ? "Reading the job description..." : "Create job"}
+      </button>
+      {saving && <p className="hint">The AI is extracting the requirements. This can take up to a minute.</p>}
+    </form>
+  );
+}
+
+function JobList({ jobs, loading, error, onRefresh }) {
+  return (
+    <section className="card">
+      <div className="list-header">
+        <h2>Jobs</h2>
+        <button className="secondary" onClick={onRefresh} disabled={loading}>
+          {loading ? "Loading..." : "Refresh"}
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {!error && !loading && jobs.length === 0 && <p className="hint">No jobs yet. Create one to get started.</p>}
+      <ul className="job-list">
+        {jobs.map((job) => (
+          <li key={job.id} className="job">
+            <div>
+              <div className="job-title">{job.title}</div>
+              <div className="job-meta">
+                Job #{job.id} · created {formatDate(job.created_at)}
+              </div>
+            </div>
+            <span className="badge">
+              {job.candidate_count} candidate{job.candidate_count === 1 ? "" : "s"}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export default function App() {
+  const [jobs, setJobs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [lastCreated, setLastCreated] = useState(null);
+
+  async function loadJobs() {
+    setLoading(true);
+    setError("");
+    try {
+      setJobs(await listJobs());
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadJobs();
+  }, []);
+
+  function handleCreated(job) {
+    setLastCreated(job);
+    loadJobs();
+  }
+
+  const requiredSkills = lastCreated?.job_profile?.required_skills?.map((skill) => skill.name) ?? [];
+
+  return (
+    <div className="app">
+      <header className="header">
+        <h1>Hyrion AI</h1>
+        <p>Smart recruitment, explained</p>
+      </header>
+
+      {lastCreated && (
+        <div className="success">
+          Created <strong>{lastCreated.title}</strong>. The AI found {requiredSkills.length} required skill
+          {requiredSkills.length === 1 ? "" : "s"}:
+          <div className="skills">
+            {requiredSkills.slice(0, 12).map((name) => (
+              <span key={name} className="skill">{name}</span>
+            ))}
+            {requiredSkills.length > 12 && <span className="skill">+{requiredSkills.length - 12} more</span>}
+          </div>
+        </div>
+      )}
+
+      <main className="layout">
+        <CreateJobForm onCreated={handleCreated} />
+        <JobList jobs={jobs} loading={loading} error={error} onRefresh={loadJobs} />
+      </main>
+
+      <footer className="footer">
+        Decision support only. Scores estimate job-relevant fit; they are not hiring decisions.
+      </footer>
+    </div>
+  );
+}
