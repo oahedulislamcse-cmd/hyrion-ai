@@ -144,7 +144,9 @@ function RankingTable({ candidates, setting, onDelete }) {
             return (
               <tr key={c.candidate_id} className={chosen ? "chosen" : ""}>
                 <td className="rank">#{c.rank}</td>
-                <td>{c.filename}</td>
+                <td>
+                  <Link to={`/candidates/${c.candidate_id}`} className="candidate-link">{c.filename}</Link>
+                </td>
                 <td>
                   <div className="score">{percent(c.score)}</div>
                   <div className="score-bar">

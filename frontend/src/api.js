@@ -34,3 +34,5 @@ export function uploadCandidates(jobId, files) {
   files.forEach((file) => form.append("files", file));
   return request(`/jobs/${jobId}/candidates`, { method: "POST", body: form });
 }
+
+export const getCandidate = (candidateId) => request(`/candidates/${candidateId}`);

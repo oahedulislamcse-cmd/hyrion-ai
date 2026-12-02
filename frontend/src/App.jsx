@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Route, Routes } from "react-router";
 import { getHealth } from "./api";
+import CandidatePage from "./pages/CandidatePage";
 import JobPage from "./pages/JobPage";
 import JobsPage from "./pages/JobsPage";
 import "./App.css";
@@ -29,6 +30,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<JobsPage />} />
         <Route path="/jobs/:jobId" element={<JobPage />} />
+        <Route path="/candidates/:candidateId" element={<CandidatePage />} />
         <Route path="*" element={<p>Page not found. <Link to="/">Back to jobs</Link></p>} />
       </Routes>
 
