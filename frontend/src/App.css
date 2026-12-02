@@ -91,3 +91,14 @@ td { border-bottom: 1px solid #f3f4f6; padding: 10px 8px; vertical-align: top; }
 .concern { color: #b91c1c; }
 
 .footer { margin-top: 32px; font-size: 13px; color: #6b7280; text-align: center; }
+
+.shortlist-control {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px;
+  padding: 10px 12px; font-size: 14px; margin-bottom: 4px;
+}
+.shortlist-control input { width: 72px; margin: 0; padding: 6px 8px; display: inline-block; }
+tr.chosen td { background: #f5f7ff; }
+
+.upload-results p { margin: 0; }
+.upload-results ul { list-style: none; padding: 0; margin: 4px 0 0; }
