@@ -4,19 +4,56 @@ Run from the project folder:   uvicorn backend.app.main:app --reload
 Then open http://127.0.0.1:8000/docs to test it in the browser.
 """
 import json
+import re
 from contextlib import asynccontextmanager
-from typing import List
+from typing import List, Literal, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.security import HTTPAuthorizationCredentials
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 
-from backend.app.db import DEFAULT_DB_URL, Candidate, Job, make_session_factory, now
+from backend.app.auth import DUMMY_HASH, bearer, create_token, get_secret, hash_password, read_token, verify_password
+from backend.app.db import DEFAULT_DB_URL, Candidate, Job, User, make_session_factory, now
 from hyrion.extraction.llm_client import ExtractionFailed
 from hyrion.ingestion.readers import InvalidDocument
 
 DISCLAIMER = ("Decision support only. Scores estimate job-relevant fit from the documents; "
               "they are not hiring decisions. A recruiter should review every candidate.")
+EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class RegisterIn(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(max_length=255)
+    password: str = Field(min_length=8, max_length=128)
+    role: Literal["recruiter", "candidate"]
+
+    @field_validator("name")
+    @classmethod
+    def clean_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Please enter your name.")
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def clean_email(cls, value: str) -> str:
+        value = value.strip().lower()
+        if not EMAIL_PATTERN.match(value):
+            raise ValueError("Please enter a valid email address.")
+        return value
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+def user_public(user: User) -> dict:
+    return {"id": user.id, "name": user.name, "email": user.email, "role": user.role}
 
 
 def _llm_error(error: Exception) -> HTTPException:
@@ -25,34 +62,91 @@ def _llm_error(error: Exception) -> HTTPException:
     return HTTPException(status_code=502, detail="The language model could not process this document. Please try again.")
 
 
-def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL) -> FastAPI:
+def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Optional[str] = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        if app.state.secret is None:
+            app.state.secret = get_secret()
         if app.state.pipeline is None:  # load the model once, at startup
             from backend.app.pipeline import HyrionPipeline
             app.state.pipeline = HyrionPipeline()
         yield
 
-    app = FastAPI(title="Hyrion AI API", version="0.3.0", lifespan=lifespan,
+    app = FastAPI(title="Hyrion AI API", version="0.4.0", lifespan=lifespan,
                   description="Resume-job suitability scoring with LLM + RAG extraction, XGBoost and SHAP.")
     app.state.pipeline = pipeline
+    app.state.secret = secret_key
     app.state.sessions = make_session_factory(database_url)
-    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"],  # the React dev server, later
+    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"],  # the React dev server
                        allow_methods=["*"], allow_headers=["*"])
 
-    def get_job(session, job_id: int) -> Job:
+    # ---------- who is calling ----------
+    def current_user(credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer)) -> dict:
+        if credentials is None:
+            raise HTTPException(status_code=401, detail="Please sign in.", headers={"WWW-Authenticate": "Bearer"})
+        user_id = read_token(credentials.credentials, app.state.secret)
+        with app.state.sessions() as session:
+            user = session.get(User, user_id)
+            if user is None:
+                raise HTTPException(status_code=401, detail="This account no longer exists. Please sign in again.")
+            return user_public(user)
+
+    def recruiter_only(user: dict = Depends(current_user)) -> dict:
+        if user["role"] != "recruiter":
+            raise HTTPException(status_code=403, detail="This page is for recruiters only.")
+        return user
+
+    def owned_job(session, job_id: int, user: dict) -> Job:
+        """A job that exists AND belongs to this recruiter; anything else looks like 'not found'."""
         job = session.get(Job, job_id)
-        if job is None:
+        if job is None or job.owner_id != user["id"]:
             raise HTTPException(status_code=404, detail=f"Job {job_id} not found.")
         return job
 
+    def owned_candidate(session, candidate_id: int, user: dict) -> Candidate:
+        candidate = session.get(Candidate, candidate_id)
+        if candidate is None or candidate.job.owner_id != user["id"]:
+            raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found.")
+        return candidate
+
+    # ---------- public ----------
     @app.get("/health")
     def health():
         return {"status": "ok", **app.state.pipeline.info()}
 
+    # ---------- accounts ----------
+    @app.post("/auth/register")
+    def register(data: RegisterIn):
+        with app.state.sessions() as session:
+            if session.scalar(select(User.id).where(User.email == data.email)) is not None:
+                raise HTTPException(status_code=409, detail="An account with this email already exists.")
+            user = User(name=data.name, email=data.email, password_hash=hash_password(data.password),
+                        role=data.role, created_at=now())
+            session.add(user)
+            session.commit()
+            return {"token": create_token(user.id, user.role, app.state.secret), "user": user_public(user)}
+
+    @app.post("/auth/login")
+    def login(data: LoginIn):
+        email = data.email.strip().lower()
+        with app.state.sessions() as session:
+            user = session.scalar(select(User).where(User.email == email))
+            if user is None:
+                verify_password(data.password, DUMMY_HASH)  # same timing whether or not the email exists
+                raise HTTPException(status_code=401, detail="Incorrect email or password.")
+            if not verify_password(data.password, user.password_hash):
+                raise HTTPException(status_code=401, detail="Incorrect email or password.")
+            return {"token": create_token(user.id, user.role, app.state.secret), "user": user_public(user)}
+
+    @app.get("/auth/me")
+    def me(user: dict = Depends(current_user)):
+        return user
+
+    # ---------- analysis (any signed-in user) ----------
     @app.post("/analyze")
     def analyze(resume: UploadFile = File(..., description="Resume file: PDF, DOCX or TXT"),
-                job_description: str = Form(..., description="The full job description text")):
+                job_description: str = Form(..., description="The full job description text"),
+                user: dict = Depends(current_user)):
         try:
             return app.state.pipeline.analyze(resume.filename or "", resume.file.read(), job_description)
         except InvalidDocument as error:
@@ -60,9 +154,11 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL) -> FastAPI:
         except ExtractionFailed as error:
             raise _llm_error(error)
 
+    # ---------- recruiters ----------
     @app.post("/jobs")
     def create_job(title: str = Form(..., description="Job title shown to recruiters"),
-                   description: str = Form(..., description="The full job description text")):
+                   description: str = Form(..., description="The full job description text"),
+                   user: dict = Depends(recruiter_only)):
         try:
             profile = app.state.pipeline.prepare_job(description)
         except InvalidDocument as error:
@@ -70,31 +166,32 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL) -> FastAPI:
         except ExtractionFailed as error:
             raise _llm_error(error)
         with app.state.sessions() as session:
-            job = Job(title=title.strip()[:200], description=description,
+            job = Job(owner_id=user["id"], title=title.strip()[:200], description=description,
                       profile_json=json.dumps(profile), created_at=now())
             session.add(job)
             session.commit()
             return {"id": job.id, "title": job.title, "created_at": job.created_at, "job_profile": profile}
 
     @app.get("/jobs")
-    def list_jobs():
+    def list_jobs(user: dict = Depends(recruiter_only)):
         with app.state.sessions() as session:
-            jobs = session.scalars(select(Job).order_by(Job.id.desc())).all()
+            jobs = session.scalars(select(Job).where(Job.owner_id == user["id"]).order_by(Job.id.desc())).all()
             return [{"id": j.id, "title": j.title, "created_at": j.created_at,
                      "candidate_count": len(j.candidates)} for j in jobs]
 
     @app.get("/jobs/{job_id}")
-    def get_job_details(job_id: int):
+    def get_job_details(job_id: int, user: dict = Depends(recruiter_only)):
         with app.state.sessions() as session:
-            job = get_job(session, job_id)
+            job = owned_job(session, job_id, user)
             return {"id": job.id, "title": job.title, "created_at": job.created_at,
                     "description": job.description, "job_profile": json.loads(job.profile_json),
                     "candidate_count": len(job.candidates)}
 
     @app.post("/jobs/{job_id}/candidates")
-    def add_candidates(job_id: int, files: List[UploadFile] = File(..., description="One or more resumes")):
+    def add_candidates(job_id: int, files: List[UploadFile] = File(..., description="One or more resumes"),
+                       user: dict = Depends(recruiter_only)):
         with app.state.sessions() as session:
-            profile = json.loads(get_job(session, job_id).profile_json)
+            profile = json.loads(owned_job(session, job_id, user).profile_json)
             results = []
             for upload in files:
                 name = upload.filename or "unnamed"
@@ -128,9 +225,9 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL) -> FastAPI:
                     "results": results}
 
     @app.get("/jobs/{job_id}/ranking")
-    def ranking(job_id: int):
+    def ranking(job_id: int, user: dict = Depends(recruiter_only)):
         with app.state.sessions() as session:
-            job = get_job(session, job_id)
+            job = owned_job(session, job_id, user)
             rows = []
             for candidate in job.candidates:
                 result = json.loads(candidate.result_json)
@@ -151,20 +248,16 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL) -> FastAPI:
             return {"job": {"id": job.id, "title": job.title}, "candidates": rows, "disclaimer": DISCLAIMER}
 
     @app.get("/candidates/{candidate_id}")
-    def get_candidate(candidate_id: int):
+    def get_candidate(candidate_id: int, user: dict = Depends(recruiter_only)):
         with app.state.sessions() as session:
-            candidate = session.get(Candidate, candidate_id)
-            if candidate is None:
-                raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found.")
+            candidate = owned_candidate(session, candidate_id, user)
             return {"id": candidate.id, "job_id": candidate.job_id, "filename": candidate.filename,
                     "created_at": candidate.created_at, **json.loads(candidate.result_json)}
 
     @app.delete("/candidates/{candidate_id}")
-    def delete_candidate(candidate_id: int):
+    def delete_candidate(candidate_id: int, user: dict = Depends(recruiter_only)):
         with app.state.sessions() as session:
-            candidate = session.get(Candidate, candidate_id)
-            if candidate is None:
-                raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found.")
+            candidate = owned_candidate(session, candidate_id, user)
             session.delete(candidate)
             session.commit()
             return {"deleted": candidate_id}

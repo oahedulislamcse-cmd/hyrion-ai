@@ -22,3 +22,5 @@ uvicorn[standard]
 python-multipart
 httpx
 sqlalchemy
+PyJWT
+pwdlib[argon2]

@@ -1,7 +1,7 @@
-"""SQLite storage for jobs and candidates (SQLAlchemy 2.0).
+"""SQLite storage for users, jobs and candidates (SQLAlchemy 2.0).
 
 Privacy: resume files and resume text are never stored, only the filename, a text fingerprint
-(to detect duplicates) and the analysis result.
+(to detect duplicates) and the analysis result. Passwords are stored only as Argon2 hashes.
 """
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +13,12 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship,
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DB_URL = f"sqlite:///{PROJECT_ROOT / 'data' / 'app' / 'hyrion.db'}"
 
+# Columns added after the first version of the database, so older database files get them too.
+_LATER_COLUMNS = {
+    "candidates": {"content_hash": "VARCHAR(64)"},
+    "jobs": {"owner_id": "INTEGER REFERENCES users(id)"},
+}
+
 
 def now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -22,9 +28,20 @@ class Base(DeclarativeBase):
     pass
 
 
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    role: Mapped[str] = mapped_column(String(20))  # "recruiter" or "candidate"
+    created_at: Mapped[str] = mapped_column(String(32))
+
+
 class Job(Base):
     __tablename__ = "jobs"
     id: Mapped[int] = mapped_column(primary_key=True)
+    owner_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True)  # the recruiter
     title: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text)
     profile_json: Mapped[str] = mapped_column(Text)  # extracted job requirements
@@ -50,8 +67,11 @@ def make_session_factory(database_url: str = DEFAULT_DB_URL):
         Path(database_url.replace("sqlite:///", "", 1)).parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(database_url, connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
-    columns = {column["name"] for column in inspect(engine).get_columns("candidates")}
-    if "content_hash" not in columns:  # databases created before this column existed
-        with engine.begin() as connection:
-            connection.execute(text("ALTER TABLE candidates ADD COLUMN content_hash VARCHAR(64)"))
+    inspector = inspect(engine)
+    with engine.begin() as connection:
+        for table, columns in _LATER_COLUMNS.items():
+            existing = {column["name"] for column in inspector.get_columns(table)}
+            for name, sql_type in columns.items():
+                if name not in existing:
+                    connection.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {sql_type}"))
     return sessionmaker(bind=engine, expire_on_commit=False)
