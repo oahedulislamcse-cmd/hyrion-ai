@@ -3,6 +3,7 @@ import { useAuth } from "./auth";
 import AuthPage from "./pages/AuthPage";
 import CandidateHome from "./pages/CandidateHome";
 import CandidatePage from "./pages/CandidatePage";
+import CheckPage from "./pages/CheckPage";
 import JobPage from "./pages/JobPage";
 import JobsPage from "./pages/JobsPage";
 import LandingPage from "./pages/LandingPage";
@@ -79,6 +80,7 @@ export default function App() {
           <Route path="/signup" element={<AuthPage key="signup" mode="signup" />} />
           <Route path="/jobs/:jobId" element={<RequireRole role="recruiter"><JobPage /></RequireRole>} />
           <Route path="/candidates/:candidateId" element={<RequireRole role="recruiter"><CandidatePage /></RequireRole>} />
+          <Route path="/checks/:checkId" element={<RequireRole role="candidate"><CheckPage /></RequireRole>} />
           <Route path="*" element={<p className="page-loading">Page not found. <Link to="/">Go home</Link></p>} />
         </Routes>
       </main>

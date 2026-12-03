@@ -12,16 +12,18 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from backend.app.auth import DUMMY_HASH, bearer, create_token, get_secret, hash_password, read_token, verify_password
-from backend.app.db import DEFAULT_DB_URL, Candidate, Job, User, make_session_factory, now
+from backend.app.db import DEFAULT_DB_URL, Candidate, Job, SelfCheck, User, make_session_factory, now
+from backend.app.learning import learning_suggestions
 from hyrion.extraction.llm_client import ExtractionFailed
 from hyrion.ingestion.readers import InvalidDocument
 
 DISCLAIMER = ("Decision support only. Scores estimate job-relevant fit from the documents; "
               "they are not hiring decisions. A recruiter should review every candidate.")
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+DAILY_CHECK_LIMIT = 20  # CV checks per candidate per day (protects the free LLM quota)
 
 
 class RegisterIn(BaseModel):
@@ -72,7 +74,7 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Op
             app.state.pipeline = HyrionPipeline()
         yield
 
-    app = FastAPI(title="Hyrion AI API", version="0.4.0", lifespan=lifespan,
+    app = FastAPI(title="Hyrion AI API", version="0.5.0", lifespan=lifespan,
                   description="Resume-job suitability scoring with LLM + RAG extraction, XGBoost and SHAP.")
     app.state.pipeline = pipeline
     app.state.secret = secret_key
@@ -96,6 +98,11 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Op
             raise HTTPException(status_code=403, detail="This page is for recruiters only.")
         return user
 
+    def candidate_only(user: dict = Depends(current_user)) -> dict:
+        if user["role"] != "candidate":
+            raise HTTPException(status_code=403, detail="This page is for candidates only.")
+        return user
+
     def owned_job(session, job_id: int, user: dict) -> Job:
         """A job that exists AND belongs to this recruiter; anything else looks like 'not found'."""
         job = session.get(Job, job_id)
@@ -108,6 +115,12 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Op
         if candidate is None or candidate.job.owner_id != user["id"]:
             raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found.")
         return candidate
+
+    def owned_check(session, check_id: int, user: dict) -> SelfCheck:
+        check = session.get(SelfCheck, check_id)
+        if check is None or check.user_id != user["id"]:
+            raise HTTPException(status_code=404, detail=f"Check {check_id} not found.")
+        return check
 
     # ---------- public ----------
     @app.get("/health")
@@ -153,6 +166,60 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Op
             raise HTTPException(status_code=400, detail=str(error))
         except ExtractionFailed as error:
             raise _llm_error(error)
+
+    # ---------- candidates: private CV self-checks ----------
+    @app.post("/me/checks")
+    def create_check(resume: UploadFile = File(..., description="Your CV: PDF, DOCX or TXT"),
+                     job_description: str = Form(..., description="The full job description text"),
+                     job_title: str = Form("", description="Optional job title, for your own list"),
+                     user: dict = Depends(candidate_only)):
+        today = now()[:10]  # "YYYY-MM-DD" (UTC)
+        with app.state.sessions() as session:
+            used = session.scalar(select(func.count(SelfCheck.id)).where(
+                SelfCheck.user_id == user["id"], SelfCheck.created_at >= today))
+        if used >= DAILY_CHECK_LIMIT:
+            raise HTTPException(status_code=429, detail=f"You have reached today's limit of {DAILY_CHECK_LIMIT} "
+                                                        "CV checks. Please try again tomorrow.")
+        try:
+            result = app.state.pipeline.analyze(resume.filename or "", resume.file.read(), job_description)
+        except InvalidDocument as error:
+            raise HTTPException(status_code=400, detail=str(error))
+        except ExtractionFailed as error:
+            raise _llm_error(error)
+        with app.state.sessions() as session:
+            check = SelfCheck(user_id=user["id"], job_title=(job_title.strip() or "Untitled job")[:200],
+                              filename=resume.filename or "resume", score=result.get("score"),
+                              result_json=json.dumps(result), created_at=now())
+            session.add(check)
+            session.commit()
+            return {"id": check.id, "score": check.score}
+
+    @app.get("/me/checks")
+    def list_checks(user: dict = Depends(candidate_only)):
+        with app.state.sessions() as session:
+            checks = session.scalars(select(SelfCheck).where(SelfCheck.user_id == user["id"])
+                                     .order_by(SelfCheck.id.desc())).all()
+            return [{"id": c.id, "job_title": c.job_title, "filename": c.filename, "score": c.score,
+                     "recommendation": json.loads(c.result_json).get("recommendation"),
+                     "created_at": c.created_at} for c in checks]
+
+    @app.get("/me/checks/{check_id}")
+    def get_check(check_id: int, user: dict = Depends(candidate_only)):
+        with app.state.sessions() as session:
+            check = owned_check(session, check_id, user)
+            result = json.loads(check.result_json)
+            return {"id": check.id, "job_title": check.job_title, "filename": check.filename,
+                    "created_at": check.created_at, **result,
+                    "learning": learning_suggestions(result.get("skills") or {}),
+                    "disclaimer": "A guide to help you improve, not a hiring decision."}
+
+    @app.delete("/me/checks/{check_id}")
+    def delete_check(check_id: int, user: dict = Depends(candidate_only)):
+        with app.state.sessions() as session:
+            check = owned_check(session, check_id, user)
+            session.delete(check)
+            session.commit()
+            return {"deleted": check_id}
 
     # ---------- recruiters ----------
     @app.post("/jobs")

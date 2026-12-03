@@ -1,4 +1,4 @@
-"""SQLite storage for users, jobs and candidates (SQLAlchemy 2.0).
+"""SQLite storage for users, jobs, candidates and candidate self-checks (SQLAlchemy 2.0).
 
 Privacy: resume files and resume text are never stored, only the filename, a text fingerprint
 (to detect duplicates) and the analysis result. Passwords are stored only as Argon2 hashes.
@@ -59,6 +59,18 @@ class Candidate(Base):
     result_json: Mapped[str] = mapped_column(Text)  # the full analysis
     created_at: Mapped[str] = mapped_column(String(32))
     job: Mapped[Job] = relationship(back_populates="candidates")
+
+
+class SelfCheck(Base):
+    """A candidate's private check of their own CV against a job description."""
+    __tablename__ = "self_checks"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    job_title: Mapped[str] = mapped_column(String(200))
+    filename: Mapped[str] = mapped_column(String(255))
+    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    result_json: Mapped[str] = mapped_column(Text)  # the analysis only, never the CV text
+    created_at: Mapped[str] = mapped_column(String(32))
 
 
 def make_session_factory(database_url: str = DEFAULT_DB_URL):

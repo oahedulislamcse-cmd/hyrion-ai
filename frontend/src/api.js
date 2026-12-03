@@ -75,3 +75,15 @@ export function uploadCandidates(jobId, files) {
   for (const file of files) form.append("files", file);
   return request(`/jobs/${jobId}/candidates`, { method: "POST", body: form });
 }
+// ---------- candidate self-checks ----------
+export const listChecks = () => request("/me/checks");
+export const getCheck = (checkId) => request(`/me/checks/${checkId}`);
+export const deleteCheck = (checkId) => request(`/me/checks/${checkId}`, { method: "DELETE" });
+
+export function createCheck(file, jobDescription, jobTitle) {
+  const form = new FormData();
+  form.append("resume", file);
+  form.append("job_description", jobDescription);
+  form.append("job_title", jobTitle);
+  return request("/me/checks", { method: "POST", body: form });
+}
