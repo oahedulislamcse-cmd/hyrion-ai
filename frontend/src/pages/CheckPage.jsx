@@ -3,6 +3,12 @@ import { Link, useNavigate, useParams } from "react-router";
 import { deleteCheck, getCheck } from "../api";
 
 const label = (key) => key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+const isJob = (reason) => reason.about === "job";
+
+function Reasons({ items, empty, kind }) {
+  if (!items.length) return <p className="muted-text">{empty}</p>;
+  return <ul className={`reason-list ${kind}`}>{items.map((r, i) => <li key={r.feature ?? i}>{r.text}</li>)}</ul>;
+}
 
 export default function CheckPage() {
   const { checkId } = useParams();
@@ -30,6 +36,9 @@ export default function CheckPage() {
   const pct = Math.round((data.score ?? 0) * 100);
   const positive = data.reasons?.positive ?? [];
   const negative = data.reasons?.negative ?? [];
+  const aboutYouGood = positive.filter((r) => !isJob(r));
+  const aboutYouBad = negative.filter((r) => !isJob(r));
+  const aboutJob = [...positive, ...negative].filter(isJob);
   const skillGroups = Object.entries(data.skills ?? {}).filter(([, items]) => Array.isArray(items) && items.length);
 
   return (
@@ -51,16 +60,25 @@ export default function CheckPage() {
 
       <div className="cand-grid">
         <section className="cand-card">
-          <h2>💪 What helped</h2>
-          {positive.length ? <ul className="reason-list good">{positive.map((r, i) => <li key={i}>{r.text}</li>)}</ul>
-            : <p className="muted-text">Nothing stood out.</p>}
+          <h2>💪 What helped you</h2>
+          <Reasons items={aboutYouGood} kind="good" empty="Nothing about your CV stood out as a strength for this job." />
         </section>
         <section className="cand-card">
           <h2>⚠️ What held you back</h2>
-          {negative.length ? <ul className="reason-list bad">{negative.map((r, i) => <li key={i}>{r.text}</li>)}</ul>
-            : <p className="muted-text">Nothing stood out.</p>}
+          <Reasons items={aboutYouBad} kind="bad" empty="Nothing about your CV held you back." />
         </section>
       </div>
+
+      {aboutJob.length > 0 && (
+        <section className="cand-card job-note">
+          <h2>📋 About this job</h2>
+          <p className="muted-text">
+            These come from the job description, not from your CV, so they are the same for every applicant.
+            They still affect the score.
+          </p>
+          <Reasons items={aboutJob} kind="job" empty="" />
+        </section>
+      )}
 
       {skillGroups.length > 0 && (
         <section className="cand-card">
