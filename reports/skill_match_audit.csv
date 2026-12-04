@@ -1,0 +1,171 @@
+required_skill,candidate_skill,similarity,pairs
+java scripts,java,100.0,10
+java spring boot,java,100.0,8
+java development,java,100.0,7
+"erp configuration, master data setup, data structure knowledge and sql query experience",sql,100.0,6
+soql,sql,85.71428571428571,6
+sql queries,sql,100.0,6
+teradata sql,sql,100.0,5
+sql server,sql,100.0,5
+oracle database queries,oracle,100.0,5
+java scripts,javascript,90.9090909090909,5
+create and maintain excel worksheets tracking contract expenses,excel,100.0,4
+sql,sql server,100.0,4
+oracle database queries,database,100.0,4
+ms sql,sql,100.0,4
+agile methodologies,agile,100.0,4
+relational databases,databases,100.0,3
+"microsoft office (word, excel, and outlook)",microsoft office,100.0,3
+agile scrum,agile,100.0,3
+supply chain business processes,processes,100.0,3
+sql,database programming and sql,100.0,3
+"experience building consumer-facing web and mobile software solutions at scale, within the agile framework",agile,100.0,3
+sql,pl sql,100.0,3
+"mastery of data types, algorithms, object oriented programming",programming,100.0,3
+sql select statements for data analysis,sql,100.0,3
+schema design and query optimization with sql,sql,100.0,3
+construction industry accounting experience,accounting,100.0,3
+agile methodology experience,agile,100.0,3
+sql (oracle or ms sql),sql,100.0,3
+rest api,api,100.0,3
+"communication, small project coordination and change management skills",project management,100.0,2
+communication skills,excellent communication skills with strong analytical skills,100.0,2
+java fundamentals,java,100.0,2
+"data modeling, relational, and nosql database skills",database,100.0,2
+strong excel and reporting capability,excel,100.0,2
+unit testing,testing,100.0,2
+sql,microsoft sql server,100.0,2
+java,java programming,100.0,2
+experience in an agile team environment,agile,100.0,2
+experience writing and optimizing complex sql queries,sql,100.0,2
+microsoft office suite,microsoft office,100.0,2
+"strong understanding of business process modeling, analysis techniques, and process improvement methodologies",business analysis,100.0,2
+junit unit testing frameworks,testing,100.0,2
+unix shell,unix,100.0,2
+salesforce design concepts that provide security and stability,security,100.0,2
+sql,ms sql server 2005 / 2000,100.0,2
+business process analysis and optimization,business analysis,100.0,2
+c++ programming skills,programming,100.0,2
+"graphics programming experience (opengl, vulkan, etc.)",programming,100.0,2
+software development in programming languages,programming,100.0,2
+ms office suite,microsoft office suite,88.88888888888889,2
+testing,testng,92.3076923076923,2
+financial reporting and general ledger management,financial,100.0,2
+ms sql,ms sql server,100.0,2
+reverse engineer programming languages,programming,100.0,2
+sql,sql - mysql,100.0,2
+team leadership and development,leadership,100.0,2
+project leadership and support,leadership,100.0,2
+sql,oracle sql,100.0,2
+sql,ms sql server integration(ssis),100.0,2
+sql,statistics and sql,100.0,2
+sql,ms sql server,100.0,2
+"using of productivity, communication and analysis tools to manage iterative delivery, such as jiraconfluence, google analytics, git repository, microsoft teams, microsoft office (word, powerpoint, excel)",microsoft office,100.0,2
+"experience with implementation testing, debugging and documentation",documentation,100.0,1
+basic understanding of t-sql,basic,100.0,1
+financial reporting,financial information reporting and system tools (first),100.0,1
+personnel payroll records,personnel,100.0,1
+"data preparation, conversion and validation world to e1 migration",validation,100.0,1
+"excellent understanding of manufacturing processes, cost structures, and inventory management principles",excellent time management,88.88888888888889,1
+financial reporting,reporting,100.0,1
+integration of erp and other financial reporting tools,reporting,100.0,1
+supporting the adoption of financial reporting standards,reporting,100.0,1
+"attention to detail, strong communication and organizational skills",organizational skills,100.0,1
+"advanced proficiency with microsoft office applications: excel, word, outlook, etc.",office,100.0,1
+firm grasp of uml or other modeling techniques,uml,100.0,1
+excel,"expert in microsoft word, excel publisher and powerpoint",100.0,1
+hyperion power bi,bi,100.0,1
+financial reporting and general ledger management,ledger,100.0,1
+integration,"sql server bi integration (ssis, ssrs)",100.0,1
+solid organizational skills and attention to detail,organizational skills,100.0,1
+java,java scripting,100.0,1
+strong written and oral communication skills,great communication skills,86.95652173913044,1
+inventory control and management,inventory management,100.0,1
+troubleshooting skills and root cause analysis,analysis,100.0,1
+"spark, pyspark and json",json,100.0,1
+"agile methodologies, kanban",agile,100.0,1
+databases and operating systems knowledge,databases,100.0,1
+good agile knowledge and able to write stories,agile,100.0,1
+"demonstrated knowledge of software applications and technical processes within a technical discipline (e.g., cloud, artificial intelligence, machine learning, mobile, etc.)",processes,100.0,1
+revenue cycle management,revenue management system,85.71428571428571,1
+research in order to determine billing and reimbursement compliance,research,100.0,1
+meet constant stream of deadlines and client expectations,client,100.0,1
+"automation configuration management using chef, puppet or equivalent",configuration management,100.0,1
+excel,vba – excel,100.0,1
+communication skills,excellent written and communication skills,100.0,1
+etl process automation with python,automation,100.0,1
+aws data & infrastructure automation,automation,100.0,1
+"contribute constructive engineering recommendations for system development, improvement, optimization, or support effort",support,100.0,1
+excellent communication skills,verbal communication skills,85.1063829787234,1
+english communication,english,100.0,1
+visual studio,r studio,85.71428571428571,1
+sql server and ssms proficiency with sql queries,sql,100.0,1
+"ms-sql server 2012 & above database development, querying, analysis, writing, and reviewing stored procedures, functions, and views using transact sql",sql,100.0,1
+property management,project management,86.48648648648648,1
+financial and accounting processes,processes,100.0,1
+prepare monthly and annual financial and kpi reports with commentary for presentation to managers,presentation,100.0,1
+microsoft office word,microsoft office,100.0,1
+master data management,data center management,86.36363636363636,1
+"sql, nosql and columnar databases",databases,100.0,1
+non‑relational databases,databases,100.0,1
+"mastery of data types, algorithms, object oriented programming",object oriented programming,100.0,1
+ad hoc sql queries,sql,100.0,1
+operating systems,operating system,96.96969696969697,1
+aws cloud experience,cloud experience,100.0,1
+solid experience with agile scrum methodology,agile,100.0,1
+python and/or r language,r,100.0,1
+"excel, bi tools",bi,100.0,1
+documentation,data entry documentation,100.0,1
+planning,planning & organizing,100.0,1
+time management,team management,86.66666666666667,1
+object oriented programming language proficiency,programming,100.0,1
+software design and development principles knowledge,software development,100.0,1
+managing a team of data engineers and data scientists,managing,100.0,1
+prepare federal expenditure reports on forms specified by federal agency,forms,100.0,1
+communication skills,written communication skills,100.0,1
+agile scrum,scrum,100.0,1
+excel proficiency with erp systems,excel,100.0,1
+ibm db2 & rdms concepts,ibm,100.0,1
+preparation of training materials,materials,100.0,1
+inventory accounting,accounting,100.0,1
+cloud applications,web applications,85.71428571428571,1
+business analysis,business analyst,90.9090909090909,1
+"spring framework (core, mvc, web services, integration suite, spring data)",integration,100.0,1
+"communication skills, data gathering, analysis, reporting and process improvement",communication,100.0,1
+object oriented programming (oop) concepts (preferably c++ or java),programming,100.0,1
+"big data technologies including hadoop, nosql, mpp, oltp, olap",olap,100.0,1
+"cicd, unit and integration testing, automation and orchestration, rest api, bi tools, and sql interfaces",bi,100.0,1
+custom development software,software development life cycle (sdlc),85.1063829787234,1
+java & spring for rest api,java,100.0,1
+analytical and conceptual thinking skills,analytical thinking,100.0,1
+"ability to read and interpret documents such as safety rules, operating and maintenance instructions, and procedure manuals",safety,100.0,1
+accounting,generally accepted accounting principles,100.0,1
+"exp developing, maintaining, and troubleshooting complex etl processes using microsoft ssis",processes,100.0,1
+agile development methods and processes,processes,100.0,1
+sql,ms sql server integration (ssis),100.0,1
+monthly closing and reconciliations,bank reconciliations,85.71428571428571,1
+"using of productivity, communication and analysis tools to manage iterative delivery, such as jiraconfluence, google analytics, git repository, microsoft teams, microsoft office (word, powerpoint, excel)",communication,100.0,1
+communication,interpersonal communication,100.0,1
+"cicd, unit and integration testing, automation and orchestration, rest api, bi tools, and sql interfaces",sql,100.0,1
+testng,testing,92.3076923076923,1
+excellent communication skills in english,english,100.0,1
+mvc pattern proficiency,mvc,100.0,1
+communication,verbal communication,100.0,1
+microsoft office proficiency,office,100.0,1
+solid experience with agile scrum methodology,scrum,100.0,1
+unix shell,shell,100.0,1
+accounts receivable,accounts receivables,97.43589743589743,1
+"strong proficiency in sql for data manipulation, extraction, and analysis",sql,100.0,1
+business process analysis and optimization,business needs analysis,85.0,1
+agile methodology,agile,100.0,1
+"microsoft applications (word, excel, outlook)",web applications,85.71428571428571,1
+sql,strong microsoft sql server,100.0,1
+mentoring staff,mentoring,100.0,1
+"attention to detail, strong communication and organizational skills",communication,100.0,1
+5 years of corporate accounting experience at a manufacturing firm according to international financial reporting standards (ifrs) or us gaap,financial reporting,100.0,1
+sql,"sql server 2008r2,2012",100.0,1
+sas,ssas,85.71428571428571,1
+ms project or excel for project management,excel,100.0,1
+communication,communicator,88.0,1
+shipping production quality code independently,quality,100.0,1
+"systems supporting high technology business processes for partners, channels, distributors",processes,100.0,1
