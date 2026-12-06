@@ -8,6 +8,7 @@ import math
 from rapidfuzz import fuzz
 
 from hyrion.features.feature_schema import FEATURE_NAMES
+from hyrion.features.skill_families import family_match, is_soft_skill
 
 NAN = float("nan")
 DEGREE_RANK = {"none": 0, "high_school": 1, "diploma": 2, "bachelor": 3, "master": 4, "phd": 5}
@@ -53,9 +54,12 @@ def experience_years(roles: list, reference=DATASET_REFERENCE) -> float:
 
 # ---------- skills ----------
 def _normalize_names(names: list, normalizer) -> dict:
-    """canonical_id -> canonical_name for a list of raw skill names."""
+    """canonical_id -> canonical_name for a list of raw skill names (soft-skill phrases are skipped:
+    CVs rarely list them, so they would only inflate 'missing skills')."""
     result = {}
     for name in names:
+        if is_soft_skill(name):
+            continue
         for item in normalizer.normalize(name):
             result.setdefault(item["canonical_id"], item["canonical_name"])
     return result
@@ -65,9 +69,11 @@ def _is_matched(skill_id: str, skill_name: str, candidate: dict) -> bool:
     if skill_id in candidate:
         return True
     if skill_id.startswith("raw:") and len(skill_name) >= 4:
-        return any(len(name) >= 4 and fuzz.token_set_ratio(skill_name, name) >= RAW_MATCH
-                   for name in candidate.values())
-    return False
+        if any(len(name) >= 4 and fuzz.token_set_ratio(skill_name, name) >= RAW_MATCH
+               for name in candidate.values()):
+            return True
+    # a general requirement (e.g. "SQL", "version control") is met by a specific family member
+    return family_match(skill_name, candidate.values())
 
 
 def _coverage(job_part: dict, candidate: dict) -> tuple:

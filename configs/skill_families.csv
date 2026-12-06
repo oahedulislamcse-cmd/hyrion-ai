@@ -1,0 +1,68 @@
+parent,member
+sql,mysql
+sql,postgresql
+sql,microsoft sql server
+sql,sql server
+sql,t-sql
+sql,oracle database
+sql,sqlite
+sql,mariadb
+sql,pl/sql
+relational databases,sql
+relational databases,mysql
+relational databases,postgresql
+relational databases,microsoft sql server
+relational databases,sql server
+relational databases,oracle database
+relational databases,sqlite
+relational databases,mariadb
+relational database,sql
+relational database,mysql
+relational database,postgresql
+relational database,microsoft sql server
+relational database,sql server
+relational database,oracle database
+rdbms,sql
+rdbms,mysql
+rdbms,postgresql
+rdbms,microsoft sql server
+rdbms,sql server
+rdbms,oracle database
+nosql,mongodb
+nosql,cassandra
+nosql,redis
+nosql,dynamodb
+nosql,couchdb
+non-relational databases,mongodb
+non-relational databases,cassandra
+non-relational databases,redis
+non-relational databases,dynamodb
+version control,git
+version control,github
+version control,gitlab
+version control,bitbucket
+git,github
+git,gitlab
+cloud computing,amazon web services
+cloud computing,aws
+cloud computing,microsoft azure
+cloud computing,azure
+cloud computing,google cloud platform
+cloud computing,gcp
+object oriented programming,java
+object oriented programming,c#
+object oriented programming,c++
+object oriented programming,python
+object oriented languages,java
+object oriented languages,c#
+object oriented languages,c++
+object oriented languages,python
+agile,scrum
+agile,kanban
+agile methodology,scrum
+agile methodology,kanban
+containerization,docker
+containerization,kubernetes
+ci/cd,jenkins
+ci/cd,github actions
+ci/cd,gitlab ci
