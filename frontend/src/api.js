@@ -1,5 +1,5 @@
 // All calls to the Hyrion backend. The sign-in token is added to every request automatically.
-export const API_URL = "http://127.0.0.1:8000";
+export const API_URL = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 const AUTH_KEY = "hyrion-auth";
 
 export function getToken() {

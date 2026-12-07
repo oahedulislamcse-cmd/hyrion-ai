@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 
 from backend.app.auth import DUMMY_HASH, bearer, create_token, get_secret, hash_password, read_token, verify_password
+from backend.app.config import cors_origins
 from backend.app.db import DEFAULT_DB_URL, Candidate, Job, SelfCheck, User, make_session_factory, now
 from backend.app.learning import learning_suggestions
 from hyrion.extraction.llm_client import ExtractionFailed
@@ -79,7 +80,7 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Op
     app.state.pipeline = pipeline
     app.state.secret = secret_key
     app.state.sessions = make_session_factory(database_url)
-    app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"],  # the React dev server
+    app.add_middleware(CORSMiddleware, allow_origins=cors_origins(),  # HYRION_CORS_ORIGINS, default: React dev server
                        allow_methods=["*"], allow_headers=["*"])
 
     # ---------- who is calling ----------

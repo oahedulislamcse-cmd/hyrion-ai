@@ -1,5 +1,6 @@
-"""SQLite storage for users, jobs, candidates and candidate self-checks (SQLAlchemy 2.0).
+"""Storage for users, jobs, candidates and candidate self-checks (SQLAlchemy 2.0).
 
+Local default: SQLite file data/app/hyrion.db. Hosted: PostgreSQL via HYRION_DATABASE_URL.
 Privacy: resume files and resume text are never stored, only the filename, a text fingerprint
 (to detect duplicates) and the analysis result. Passwords are stored only as Argon2 hashes.
 """
@@ -10,8 +11,9 @@ from typing import List, Optional
 from sqlalchemy import Float, ForeignKey, String, Text, create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_DB_URL = f"sqlite:///{PROJECT_ROOT / 'data' / 'app' / 'hyrion.db'}"
+from backend.app.config import database_url
+
+DEFAULT_DB_URL = database_url()
 
 # Columns added after the first version of the database, so older database files get them too.
 _LATER_COLUMNS = {
@@ -74,10 +76,12 @@ class SelfCheck(Base):
 
 
 def make_session_factory(database_url: str = DEFAULT_DB_URL):
-    """Create the database file and tables if needed; return a session factory."""
+    """Create the database (file and tables) if needed; return a session factory."""
     if database_url.startswith("sqlite:///"):
         Path(database_url.replace("sqlite:///", "", 1)).parent.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(database_url, connect_args={"check_same_thread": False})
+        engine = create_engine(database_url, connect_args={"check_same_thread": False})
+    else:
+        engine = create_engine(database_url, pool_pre_ping=True)  # hosted databases drop idle connections
     Base.metadata.create_all(engine)
     inspector = inspect(engine)
     with engine.begin() as connection:
