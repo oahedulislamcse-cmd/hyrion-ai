@@ -1,0 +1,56 @@
+{
+  "train_rows": 3184,
+  "flagged": 472,
+  "thresholds": {
+    "good": 0.5419285825836958,
+    "no": 0.8623338426056253
+  },
+  "flagged_good_as_no": 249,
+  "flagged_no_as_good": 223,
+  "params": {
+    "baseline": {
+      "max_depth": 6,
+      "learning_rate": 0.07725378389307355,
+      "n_estimators": 450,
+      "min_child_weight": 1.185260448662222,
+      "subsample": 0.9879639408647978,
+      "colsample_bytree": 0.9329770563201687,
+      "reg_lambda": 0.0070689749506246055
+    },
+    "noise_filtered": {
+      "max_depth": 6,
+      "learning_rate": 0.07725378389307355,
+      "n_estimators": 450,
+      "min_child_weight": 1.185260448662222,
+      "subsample": 0.9879639408647978,
+      "colsample_bytree": 0.9329770563201687,
+      "reg_lambda": 0.0070689749506246055
+    }
+  },
+  "validation": {
+    "baseline": {
+      "pr_auc": 0.8515113174584755,
+      "roc_auc": 0.8730219479809419,
+      "threshold": 0.49999999999999994,
+      "f1": 0.7697063369397218,
+      "ndcg@5": 0.8895403579452387,
+      "job_only_shap_share": 0.22808000445365906,
+      "job_variance_share": 0.3894885424459646,
+      "zero_skill_rows": 357,
+      "zero_skill_shortlisted": 0.41456582633053224,
+      "spearman_skill_vs_score": 0.1382159940027934
+    },
+    "noise_filtered": {
+      "pr_auc": 0.8096989202485798,
+      "roc_auc": 0.8488010622510349,
+      "threshold": 0.16999999999999998,
+      "f1": 0.756838905775076,
+      "ndcg@5": 0.9262082872803686,
+      "job_only_shap_share": 0.2568901777267456,
+      "job_variance_share": 0.3012908989209528,
+      "zero_skill_rows": 357,
+      "zero_skill_shortlisted": 0.4369747899159664,
+      "spearman_skill_vs_score": 0.15049870196012516
+    }
+  }
+}
