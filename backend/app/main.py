@@ -6,9 +6,11 @@ Then open http://127.0.0.1:8000/docs to test it in the browser.
 import json
 import re
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import List, Literal, Optional
+from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, field_validator
@@ -24,7 +26,13 @@ from hyrion.ingestion.readers import InvalidDocument
 DISCLAIMER = ("Decision support only. Scores estimate job-relevant fit from the documents; "
               "they are not hiring decisions. A recruiter should review every candidate.")
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-DAILY_CHECK_LIMIT = 20  # CV checks per candidate per day (protects the free LLM quota)
+DAILY_CHECK_LIMIT = 20  # CV checks + applications per candidate per day (protects the free LLM quota)
+FILE_TYPES = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".txt": "text/plain; charset=utf-8",
+}
+CONSENT_TEXT = "I agree to share my CV file and profile with this recruiter."
 
 
 class RegisterIn(BaseModel):
@@ -55,6 +63,10 @@ class LoginIn(BaseModel):
     password: str
 
 
+class JobStatusIn(BaseModel):
+    is_open: bool
+
+
 def user_public(user: User) -> dict:
     return {"id": user.id, "name": user.name, "email": user.email, "role": user.role}
 
@@ -63,6 +75,11 @@ def _llm_error(error: Exception) -> HTTPException:
     if "per day" in str(error).lower():
         return HTTPException(status_code=429, detail="The daily LLM limit is reached. Please try again later.")
     return HTTPException(status_code=502, detail="The language model could not process this document. Please try again.")
+
+
+def _snippet(text: str, length: int = 220) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= length else text[:length].rsplit(" ", 1)[0] + "…"
 
 
 def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Optional[str] = None) -> FastAPI:
@@ -75,7 +92,7 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Op
             app.state.pipeline = HyrionPipeline()
         yield
 
-    app = FastAPI(title="Hyrion AI API", version="0.5.0", lifespan=lifespan,
+    app = FastAPI(title="Hyrion AI API", version="0.6.0", lifespan=lifespan,
                   description="Resume-job suitability scoring with LLM + RAG extraction, XGBoost and SHAP.")
     app.state.pipeline = pipeline
     app.state.secret = secret_key
@@ -123,6 +140,36 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Op
             raise HTTPException(status_code=404, detail=f"Check {check_id} not found.")
         return check
 
+    def open_job(session, job_id: int) -> Job:
+        """A job candidates may see: it exists and the recruiter has not closed it."""
+        job = session.get(Job, job_id)
+        if job is None or not job.is_open:
+            raise HTTPException(status_code=404, detail="This job is not open for applications.")
+        return job
+
+    def my_application(session, job_id: int, user: dict) -> Optional[Candidate]:
+        return session.scalar(select(Candidate).where(Candidate.job_id == job_id,
+                                                      Candidate.applicant_id == user["id"]))
+
+    def enforce_daily_limit(user: dict) -> None:
+        today = now()[:10]  # "YYYY-MM-DD" (UTC)
+        with app.state.sessions() as session:
+            checks = session.scalar(select(func.count(SelfCheck.id)).where(
+                SelfCheck.user_id == user["id"], SelfCheck.created_at >= today))
+            applications = session.scalar(select(func.count(Candidate.id)).where(
+                Candidate.applicant_id == user["id"], Candidate.created_at >= today))
+        if checks + applications >= DAILY_CHECK_LIMIT:
+            raise HTTPException(status_code=429, detail=f"You have reached today's limit of {DAILY_CHECK_LIMIT} "
+                                                        "CV checks. Please try again tomorrow.")
+
+    def run_pipeline(step, *args) -> dict:
+        try:
+            return step(*args)
+        except InvalidDocument as error:
+            raise HTTPException(status_code=400, detail=str(error))
+        except ExtractionFailed as error:
+            raise _llm_error(error)
+
     # ---------- public ----------
     @app.get("/health")
     def health():
@@ -161,47 +208,34 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Op
     def analyze(resume: UploadFile = File(..., description="Resume file: PDF, DOCX or TXT"),
                 job_description: str = Form(..., description="The full job description text"),
                 user: dict = Depends(current_user)):
-        try:
-            return app.state.pipeline.analyze(resume.filename or "", resume.file.read(), job_description)
-        except InvalidDocument as error:
-            raise HTTPException(status_code=400, detail=str(error))
-        except ExtractionFailed as error:
-            raise _llm_error(error)
+        return run_pipeline(app.state.pipeline.analyze, resume.filename or "", resume.file.read(), job_description)
 
     # ---------- candidates: private CV self-checks ----------
+    def save_check(user: dict, job_title: str, filename: str, result: dict, job_id: Optional[int] = None) -> dict:
+        with app.state.sessions() as session:
+            check = SelfCheck(user_id=user["id"], job_id=job_id, job_title=(job_title.strip() or "Untitled job")[:200],
+                              filename=filename, score=result.get("score"),
+                              result_json=json.dumps(result), created_at=now())
+            session.add(check)
+            session.commit()
+            return {"id": check.id, "score": check.score, "recommendation": result.get("recommendation")}
+
     @app.post("/me/checks")
     def create_check(resume: UploadFile = File(..., description="Your CV: PDF, DOCX or TXT"),
                      job_description: str = Form(..., description="The full job description text"),
                      job_title: str = Form("", description="Optional job title, for your own list"),
                      user: dict = Depends(candidate_only)):
-        today = now()[:10]  # "YYYY-MM-DD" (UTC)
-        with app.state.sessions() as session:
-            used = session.scalar(select(func.count(SelfCheck.id)).where(
-                SelfCheck.user_id == user["id"], SelfCheck.created_at >= today))
-        if used >= DAILY_CHECK_LIMIT:
-            raise HTTPException(status_code=429, detail=f"You have reached today's limit of {DAILY_CHECK_LIMIT} "
-                                                        "CV checks. Please try again tomorrow.")
-        try:
-            result = app.state.pipeline.analyze(resume.filename or "", resume.file.read(), job_description)
-        except InvalidDocument as error:
-            raise HTTPException(status_code=400, detail=str(error))
-        except ExtractionFailed as error:
-            raise _llm_error(error)
-        with app.state.sessions() as session:
-            check = SelfCheck(user_id=user["id"], job_title=(job_title.strip() or "Untitled job")[:200],
-                              filename=resume.filename or "resume", score=result.get("score"),
-                              result_json=json.dumps(result), created_at=now())
-            session.add(check)
-            session.commit()
-            return {"id": check.id, "score": check.score}
+        enforce_daily_limit(user)
+        result = run_pipeline(app.state.pipeline.analyze, resume.filename or "", resume.file.read(), job_description)
+        return save_check(user, job_title, resume.filename or "resume", result)
 
     @app.get("/me/checks")
     def list_checks(user: dict = Depends(candidate_only)):
         with app.state.sessions() as session:
             checks = session.scalars(select(SelfCheck).where(SelfCheck.user_id == user["id"])
                                      .order_by(SelfCheck.id.desc())).all()
-            return [{"id": c.id, "job_title": c.job_title, "filename": c.filename, "score": c.score,
-                     "recommendation": json.loads(c.result_json).get("recommendation"),
+            return [{"id": c.id, "job_id": c.job_id, "job_title": c.job_title, "filename": c.filename,
+                     "score": c.score, "recommendation": json.loads(c.result_json).get("recommendation"),
                      "created_at": c.created_at} for c in checks]
 
     @app.get("/me/checks/{check_id}")
@@ -209,8 +243,8 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Op
         with app.state.sessions() as session:
             check = owned_check(session, check_id, user)
             result = json.loads(check.result_json)
-            return {"id": check.id, "job_title": check.job_title, "filename": check.filename,
-                    "created_at": check.created_at, **result,
+            return {"id": check.id, "job_id": check.job_id, "job_title": check.job_title,
+                    "filename": check.filename, "created_at": check.created_at, **result,
                     "learning": learning_suggestions(result.get("skills") or {}),
                     "disclaimer": "A guide to help you improve, not a hiring decision."}
 
@@ -222,38 +256,114 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Op
             session.commit()
             return {"deleted": check_id}
 
+    # ---------- candidates: browse open jobs, check, apply ----------
+    @app.get("/open-jobs")
+    def list_open_jobs(user: dict = Depends(candidate_only)):
+        with app.state.sessions() as session:
+            jobs = session.scalars(select(Job).where(Job.is_open.is_(True)).order_by(Job.id.desc())).all()
+            applied = set(session.scalars(select(Candidate.job_id).where(Candidate.applicant_id == user["id"])))
+            return [{"id": j.id, "title": j.title, "recruiter": j.owner.name if j.owner else "Recruiter",
+                     "created_at": j.created_at, "summary": _snippet(j.description),
+                     "applied": j.id in applied} for j in jobs]
+
+    @app.get("/open-jobs/{job_id}")
+    def get_open_job(job_id: int, user: dict = Depends(candidate_only)):
+        with app.state.sessions() as session:
+            job = session.get(Job, job_id)
+            application = my_application(session, job_id, user) if job else None
+            if job is None or (not job.is_open and application is None):  # applicants can still see a closed job
+                raise HTTPException(status_code=404, detail="This job is not open for applications.")
+            return {"id": job.id, "title": job.title, "recruiter": job.owner.name if job.owner else "Recruiter",
+                    "created_at": job.created_at, "is_open": job.is_open, "description": job.description,
+                    "job_profile": json.loads(job.profile_json), "consent_text": CONSENT_TEXT,
+                    "application": None if application is None else {
+                        "id": application.id, "score": application.score, "created_at": application.created_at}}
+
+    @app.post("/open-jobs/{job_id}/check")
+    def check_open_job(job_id: int, resume: UploadFile = File(..., description="Your CV: PDF, DOCX or TXT"),
+                       user: dict = Depends(candidate_only)):
+        """Private: the score is saved only in the candidate's own checks. The recruiter sees nothing."""
+        with app.state.sessions() as session:
+            job = open_job(session, job_id)
+            title, profile = job.title, json.loads(job.profile_json)
+        enforce_daily_limit(user)
+        result = run_pipeline(app.state.pipeline.score_candidate, resume.filename or "resume", resume.file.read(),
+                              profile)
+        return save_check(user, title, resume.filename or "resume", result, job_id=job_id)
+
+    @app.post("/open-jobs/{job_id}/apply")
+    def apply_to_job(job_id: int, resume: UploadFile = File(..., description="Your CV: PDF, DOCX or TXT"),
+                     consent: bool = Form(False, description=CONSENT_TEXT),
+                     user: dict = Depends(candidate_only)):
+        if not consent:
+            raise HTTPException(status_code=400, detail="Please tick the box to agree to share your CV "
+                                                        "with this recruiter.")
+        with app.state.sessions() as session:
+            job = open_job(session, job_id)
+            profile = json.loads(job.profile_json)
+            if my_application(session, job_id, user) is not None:
+                raise HTTPException(status_code=409, detail="You have already applied to this job.")
+        enforce_daily_limit(user)
+        filename = resume.filename or "resume"
+        data = resume.file.read()
+        result = run_pipeline(app.state.pipeline.score_candidate, filename, data, profile)  # rejects bad files
+        file_type = FILE_TYPES.get(Path(filename).suffix.lower(), "application/octet-stream")
+        with app.state.sessions() as session:
+            candidate = Candidate(job_id=job_id, filename=filename[:255],
+                                  content_hash=result.get("meta", {}).get("resume_hash"),
+                                  score=result.get("score"), result_json=json.dumps(result), source="applied",
+                                  applicant_id=user["id"], file_type=file_type, file_data=data, created_at=now())
+            session.add(candidate)
+            session.commit()
+            return {"application_id": candidate.id, "job_id": job_id, "score": candidate.score,
+                    "message": "Application sent. The recruiter reviews every applicant; the score is not a decision."}
+
+    @app.get("/me/applications")
+    def list_applications(user: dict = Depends(candidate_only)):
+        with app.state.sessions() as session:
+            rows = session.scalars(select(Candidate).where(Candidate.applicant_id == user["id"])
+                                   .order_by(Candidate.id.desc())).all()
+            return [{"id": c.id, "job_id": c.job_id, "job_title": c.job.title, "job_open": c.job.is_open,
+                     "filename": c.filename, "score": c.score, "created_at": c.created_at} for c in rows]
+
     # ---------- recruiters ----------
     @app.post("/jobs")
     def create_job(title: str = Form(..., description="Job title shown to recruiters"),
                    description: str = Form(..., description="The full job description text"),
                    user: dict = Depends(recruiter_only)):
-        try:
-            profile = app.state.pipeline.prepare_job(description)
-        except InvalidDocument as error:
-            raise HTTPException(status_code=400, detail=str(error))
-        except ExtractionFailed as error:
-            raise _llm_error(error)
+        profile = run_pipeline(app.state.pipeline.prepare_job, description)
         with app.state.sessions() as session:
             job = Job(owner_id=user["id"], title=title.strip()[:200], description=description,
-                      profile_json=json.dumps(profile), created_at=now())
+                      profile_json=json.dumps(profile), is_open=True, created_at=now())
             session.add(job)
             session.commit()
-            return {"id": job.id, "title": job.title, "created_at": job.created_at, "job_profile": profile}
+            return {"id": job.id, "title": job.title, "created_at": job.created_at, "is_open": job.is_open,
+                    "job_profile": profile}
 
     @app.get("/jobs")
     def list_jobs(user: dict = Depends(recruiter_only)):
         with app.state.sessions() as session:
             jobs = session.scalars(select(Job).where(Job.owner_id == user["id"]).order_by(Job.id.desc())).all()
-            return [{"id": j.id, "title": j.title, "created_at": j.created_at,
-                     "candidate_count": len(j.candidates)} for j in jobs]
+            return [{"id": j.id, "title": j.title, "created_at": j.created_at, "is_open": j.is_open,
+                     "candidate_count": len(j.candidates),
+                     "applicant_count": sum(c.source == "applied" for c in j.candidates)} for j in jobs]
 
     @app.get("/jobs/{job_id}")
     def get_job_details(job_id: int, user: dict = Depends(recruiter_only)):
         with app.state.sessions() as session:
             job = owned_job(session, job_id, user)
-            return {"id": job.id, "title": job.title, "created_at": job.created_at,
+            return {"id": job.id, "title": job.title, "created_at": job.created_at, "is_open": job.is_open,
                     "description": job.description, "job_profile": json.loads(job.profile_json),
-                    "candidate_count": len(job.candidates)}
+                    "candidate_count": len(job.candidates),
+                    "applicant_count": sum(c.source == "applied" for c in job.candidates)}
+
+    @app.patch("/jobs/{job_id}/status")
+    def set_job_status(job_id: int, data: JobStatusIn, user: dict = Depends(recruiter_only)):
+        with app.state.sessions() as session:
+            job = owned_job(session, job_id, user)
+            job.is_open = data.is_open
+            session.commit()
+            return {"id": job.id, "is_open": job.is_open}
 
     @app.post("/jobs/{job_id}/candidates")
     def add_candidates(job_id: int, files: List[UploadFile] = File(..., description="One or more resumes"),
@@ -283,7 +393,7 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Op
                     continue
 
                 candidate = Candidate(job_id=job_id, filename=name, content_hash=resume_hash, score=result["score"],
-                                      result_json=json.dumps(result), created_at=now())
+                                      result_json=json.dumps(result), source="upload", created_at=now())
                 session.add(candidate)
                 session.commit()
                 results.append({"filename": name, "ok": True, "candidate_id": candidate.id, "score": result["score"]})
@@ -303,6 +413,8 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Op
                 rows.append({
                     "candidate_id": candidate.id,
                     "filename": candidate.filename,
+                    "source": candidate.source or "upload",
+                    "applicant_name": candidate.applicant.name if candidate.applicant else None,
                     "score": candidate.score,
                     "recommendation": result["recommendation"],
                     "required_skill_coverage": result["features"].get("req_skill_coverage"),
@@ -313,20 +425,37 @@ def create_app(pipeline=None, database_url: str = DEFAULT_DB_URL, secret_key: Op
             rows.sort(key=lambda r: (-(r["score"] or 0), -(r["required_skill_coverage"] or 0)))
             for rank, row in enumerate(rows, start=1):
                 row["rank"] = rank
-            return {"job": {"id": job.id, "title": job.title}, "candidates": rows, "disclaimer": DISCLAIMER}
+            return {"job": {"id": job.id, "title": job.title, "is_open": job.is_open}, "candidates": rows,
+                    "disclaimer": DISCLAIMER}
 
     @app.get("/candidates/{candidate_id}")
     def get_candidate(candidate_id: int, user: dict = Depends(recruiter_only)):
         with app.state.sessions() as session:
             candidate = owned_candidate(session, candidate_id, user)
+            applicant = candidate.applicant
             return {"id": candidate.id, "job_id": candidate.job_id, "filename": candidate.filename,
-                    "created_at": candidate.created_at, **json.loads(candidate.result_json)}
+                    "created_at": candidate.created_at, "source": candidate.source or "upload",
+                    "applicant": {"name": applicant.name, "email": applicant.email} if applicant else None,
+                    "has_file": candidate.file_type is not None,
+                    **json.loads(candidate.result_json)}
+
+    @app.get("/candidates/{candidate_id}/file")
+    def download_candidate_file(candidate_id: int, user: dict = Depends(recruiter_only)):
+        """Only the recruiter who owns the job, and only for candidates who applied with consent."""
+        with app.state.sessions() as session:
+            candidate = owned_candidate(session, candidate_id, user)
+            if candidate.file_type is None:
+                raise HTTPException(status_code=404, detail="No CV file is stored for this candidate. "
+                                                            "Files are kept only for candidates who applied.")
+            data, file_type, filename = candidate.file_data, candidate.file_type, candidate.filename
+        return Response(content=data, media_type=file_type,
+                        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
 
     @app.delete("/candidates/{candidate_id}")
     def delete_candidate(candidate_id: int, user: dict = Depends(recruiter_only)):
         with app.state.sessions() as session:
             candidate = owned_candidate(session, candidate_id, user)
-            session.delete(candidate)
+            session.delete(candidate)  # also deletes a stored CV file
             session.commit()
             return {"deleted": candidate_id}
 
