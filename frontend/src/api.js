@@ -25,7 +25,8 @@ function formatError(detail, status) {
   return `Request failed (${status}).`;
 }
 
-async function request(path, options = {}) {
+// Sends a request and throws a readable error if it fails. Returns the raw response.
+async function send(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -36,12 +37,30 @@ async function request(path, options = {}) {
   } catch {
     throw new Error("Cannot reach the Hyrion server. Is the backend running?");
   }
-  const data = await response.json().catch(() => null);
   if (!response.ok) {
+    const data = await response.json().catch(() => null);
     if (response.status === 401 && token) window.dispatchEvent(new Event("hyrion-session-ended"));
     throw new Error(formatError(data?.detail, response.status));
   }
-  return data;
+  return response;
+}
+
+async function request(path, options = {}) {
+  const response = await send(path, options);
+  return response.json().catch(() => null);
+}
+
+// Downloads a file (with the sign-in token) and saves it in the browser's Downloads folder.
+async function download(path, filename) {
+  const blob = await (await send(path)).blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 const postJson = (body) => ({
@@ -62,6 +81,8 @@ export const getJob = (jobId) => request(`/jobs/${jobId}`);
 export const getRanking = (jobId) => request(`/jobs/${jobId}/ranking`);
 export const getCandidate = (candidateId) => request(`/candidates/${candidateId}`);
 export const deleteCandidate = (candidateId) => request(`/candidates/${candidateId}`, { method: "DELETE" });
+export const downloadCandidateFile = (candidateId, filename) =>
+  download(`/candidates/${candidateId}/file`, filename);
 
 export function createJob(title, description) {
   const form = new FormData();
@@ -70,11 +91,20 @@ export function createJob(title, description) {
   return request("/jobs", { method: "POST", body: form });
 }
 
+export function setJobStatus(jobId, isOpen) {
+  return request(`/jobs/${jobId}/status`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ is_open: isOpen }),
+  });
+}
+
 export function uploadCandidates(jobId, files) {
   const form = new FormData();
   for (const file of files) form.append("files", file);
   return request(`/jobs/${jobId}/candidates`, { method: "POST", body: form });
 }
+
 // ---------- candidate self-checks ----------
 export const listChecks = () => request("/me/checks");
 export const getCheck = (checkId) => request(`/me/checks/${checkId}`);
@@ -86,4 +116,22 @@ export function createCheck(file, jobDescription, jobTitle) {
   form.append("job_description", jobDescription);
   form.append("job_title", jobTitle);
   return request("/me/checks", { method: "POST", body: form });
+}
+
+// ---------- candidate: open jobs and applications ----------
+export const listOpenJobs = () => request("/open-jobs");
+export const getOpenJob = (jobId) => request(`/open-jobs/${jobId}`);
+export const listApplications = () => request("/me/applications");
+
+export function checkOpenJob(jobId, file) {
+  const form = new FormData();
+  form.append("resume", file);
+  return request(`/open-jobs/${jobId}/check`, { method: "POST", body: form });
+}
+
+export function applyToJob(jobId, file) {
+  const form = new FormData();
+  form.append("resume", file);
+  form.append("consent", "true");
+  return request(`/open-jobs/${jobId}/apply`, { method: "POST", body: form });
 }

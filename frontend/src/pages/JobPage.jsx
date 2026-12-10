@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { deleteCandidate, getJob, getRanking, uploadCandidates } from "../api";
+import { deleteCandidate, getJob, getRanking, setJobStatus, uploadCandidates } from "../api";
 
 const DEFAULT_SHORTLIST = { size: 5, minScore: 0 };
 
@@ -145,7 +145,17 @@ function RankingTable({ candidates, setting, onDelete }) {
               <tr key={c.candidate_id} className={chosen ? "chosen" : ""}>
                 <td className="rank">#{c.rank}</td>
                 <td>
-                  <Link to={`/candidates/${c.candidate_id}`} className="candidate-link">{c.filename}</Link>
+                  {c.source === "applied" ? (
+                    <>
+                      <Link to={`/candidates/${c.candidate_id}`} className="candidate-link">
+                        {c.applicant_name || c.filename}
+                      </Link>
+                      <span className="jb-applied-tag">Applied</span>
+                      <div className="small">{c.filename}</div>
+                    </>
+                  ) : (
+                    <Link to={`/candidates/${c.candidate_id}`} className="candidate-link">{c.filename}</Link>
+                  )}
                 </td>
                 <td>
                   <div className="score">{percent(c.score)}</div>
@@ -181,6 +191,7 @@ export default function JobPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [setting, setSetting] = useState(() => loadShortlistSetting(jobId));
+  const [savingStatus, setSavingStatus] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -205,8 +216,24 @@ export default function JobPage() {
     saveShortlistSetting(jobId, next);
   }
 
+  async function toggleOpen() {
+    setSavingStatus(true);
+    setError("");
+    try {
+      const updated = await setJobStatus(jobId, !job.is_open);
+      setJob((current) => ({ ...current, is_open: updated.is_open }));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingStatus(false);
+    }
+  }
+
   async function handleDelete(candidate) {
-    if (!window.confirm(`Delete ${candidate.filename}? Its analysis will be removed.`)) return;
+    const message = candidate.source === "applied"
+      ? `Delete the application from ${candidate.applicant_name || candidate.filename}? The stored CV file will also be deleted.`
+      : `Delete ${candidate.filename}? Its analysis will be removed.`;
+    if (!window.confirm(message)) return;
     try {
       await deleteCandidate(candidate.candidate_id);
       load();
@@ -247,6 +274,17 @@ export default function JobPage() {
             <span key={`${name}-${i}`} className="skill">{name}</span>
           ))}
         </div>
+        <div className="jb-status-row">
+          <span className={`jb-status ${job.is_open ? "open" : "closed"}`}>
+            {job.is_open ? "● Open: candidates can see this job and apply" : "○ Closed: hidden from candidates"}
+          </span>
+          <button className="secondary" onClick={toggleOpen} disabled={savingStatus}>
+            {savingStatus ? "Saving..." : job.is_open ? "Close job" : "Reopen job"}
+          </button>
+          {job.applicant_count > 0 && (
+            <span className="hint">{job.applicant_count} candidate{job.applicant_count === 1 ? "" : "s"} applied</span>
+          )}
+        </div>
       </section>
 
       <div className="stack">
@@ -260,7 +298,7 @@ export default function JobPage() {
           </div>
           {error && <p className="error">{error}</p>}
           {candidates.length === 0 ? (
-            <p className="hint">No candidates yet. Upload resumes above.</p>
+            <p className="hint">No candidates yet. Upload resumes above, or wait for candidates to apply.</p>
           ) : (
             <>
               <ShortlistControl setting={setting} total={candidates.length} onChange={changeSetting} />

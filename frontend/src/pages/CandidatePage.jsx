@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { getCandidate } from "../api";
+import { downloadCandidateFile, getCandidate } from "../api";
 
 function percent(value) {
   return value == null ? "–" : `${Math.round(value * 100)}%`;
@@ -54,6 +54,7 @@ export default function CandidatePage() {
   const { candidateId } = useParams();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -74,7 +75,20 @@ export default function CandidatePage() {
     );
   }
 
+  async function handleDownload() {
+    setDownloading(true);
+    setError("");
+    try {
+      await downloadCandidateFile(data.id, data.filename);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   const { reasons, skills, candidate_summary: profile, job_summary: job } = data;
+  const applicant = data.applicant;
   const allReasons = [...reasons.positive, ...reasons.negative];
   const maxEffect = Math.max(0.01, ...allReasons.map((r) => Math.abs(r.effect)));
 
@@ -84,11 +98,27 @@ export default function CandidatePage() {
 
       <section className="card candidate-header">
         <div>
-          <h2>{data.filename}</h2>
+          <h2>
+            {applicant ? applicant.name : data.filename}
+            {data.source === "applied" && <span className="jb-applied-tag">Applied</span>}
+          </h2>
           <div className="job-meta">
             Candidate for <strong>{job.job_title || `job #${data.job_id}`}</strong> · analysed{" "}
             {new Date(data.created_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
           </div>
+          {applicant ? (
+            <div className="jb-contact">
+              <span>Contact: <a href={`mailto:${applicant.email}`}>{applicant.email}</a></span>
+              {data.has_file && (
+                <button className="secondary" onClick={handleDownload} disabled={downloading}>
+                  {downloading ? "Downloading..." : `Download CV (${data.filename})`}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="hint">Uploaded by you. The CV file is not stored, only its analysis.</div>
+          )}
+          {error && <p className="error">{error}</p>}
         </div>
         <div className="big-score">
           {percent(data.score)}

@@ -64,6 +64,7 @@ function CreateJobForm({ onCreated }) {
         {saving ? "Reading the job description..." : "Create job"}
       </button>
       {saving && <p className="hint">The AI is extracting the requirements. This can take up to a minute.</p>}
+      <p className="hint">New jobs are open: candidates can see them and apply. You can close a job at any time.</p>
     </form>
   );
 }
@@ -89,8 +90,12 @@ function JobList({ jobs, loading, error, onRefresh }) {
                   Job #{job.id} · created {formatDate(job.created_at)}
                 </div>
               </div>
-              <span className="badge">
-                {job.candidate_count} candidate{job.candidate_count === 1 ? "" : "s"}
+              <span className="jb-job-badges">
+                <span className={`jb-badge ${job.is_open ? "open" : "closed"}`}>{job.is_open ? "Open" : "Closed"}</span>
+                <span className="badge">
+                  {job.candidate_count} candidate{job.candidate_count === 1 ? "" : "s"}
+                  {job.applicant_count > 0 && ` · ${job.applicant_count} applied`}
+                </span>
               </span>
             </Link>
           </li>

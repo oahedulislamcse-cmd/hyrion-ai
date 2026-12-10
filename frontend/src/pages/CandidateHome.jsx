@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { createCheck, listChecks } from "../api";
+import { createCheck, listApplications, listChecks } from "../api";
 import { useAuth } from "../auth";
 
 export default function CandidateHome() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [checks, setChecks] = useState([]);
+  const [applications, setApplications] = useState([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [file, setFile] = useState(null);
@@ -15,6 +16,7 @@ export default function CandidateHome() {
 
   useEffect(() => {
     listChecks().then(setChecks).catch((err) => setError(err.message));
+    listApplications().then(setApplications).catch((err) => setError(err.message));
   }, []);
 
   async function submit(event) {
@@ -41,9 +43,17 @@ export default function CandidateHome() {
         <p>Check how well your CV fits a job, see why, and find out what to learn next.</p>
       </section>
 
+      <section className="jb-callout">
+        <div>
+          <strong>Looking for a job?</strong>
+          <p>Browse jobs posted by recruiters, check your CV against them and apply.</p>
+        </div>
+        <Link to="/open-jobs" className="btn btn-lg">Browse open jobs →</Link>
+      </section>
+
       <div className="cand-grid">
         <form className="cand-card" onSubmit={submit}>
-          <h2>New CV check</h2>
+          <h2>Check against any job description</h2>
           <label className="field">
             <span>Job title (optional)</span>
             <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200}
@@ -79,6 +89,34 @@ export default function CandidateHome() {
                     <span>
                       <strong>{check.job_title}</strong>
                       <small>{check.filename} · {check.created_at.slice(0, 10)}</small>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className="cand-card">
+          <h2>My applications</h2>
+          {applications.length === 0 ? (
+            <p className="muted-text">
+              You have not applied to any job yet. <Link to="/open-jobs">Browse open jobs</Link>.
+            </p>
+          ) : (
+            <ul className="check-list">
+              {applications.map((application) => (
+                <li key={application.id}>
+                  <Link to={`/open-jobs/${application.job_id}`}>
+                    <span className="check-score">
+                      {application.score == null ? "–" : application.score.toFixed(2)}
+                    </span>
+                    <span>
+                      <strong>{application.job_title}</strong>
+                      <small>
+                        Applied {application.created_at.slice(0, 10)} · {application.filename}
+                        {!application.job_open && " · job closed"}
+                      </small>
                     </span>
                   </Link>
                 </li>

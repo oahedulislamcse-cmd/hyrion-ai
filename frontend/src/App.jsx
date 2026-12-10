@@ -1,14 +1,17 @@
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { useAuth } from "./auth";
 import AuthPage from "./pages/AuthPage";
+import BrowseJobsPage from "./pages/BrowseJobsPage";
 import CandidateHome from "./pages/CandidateHome";
 import CandidatePage from "./pages/CandidatePage";
 import CheckPage from "./pages/CheckPage";
 import JobPage from "./pages/JobPage";
 import JobsPage from "./pages/JobsPage";
 import LandingPage from "./pages/LandingPage";
+import OpenJobPage from "./pages/OpenJobPage";
 import "./App.css";
 import "./landing.css";
+import "./jobs-board.css";
 
 const Loading = () => <p className="page-loading">Loading…</p>;
 
@@ -42,6 +45,12 @@ function TopBar() {
       <nav className="topbar-nav">
         {user ? (
           <>
+            {user.role === "candidate" && (
+              <>
+                <Link to="/" className="btn btn-ghost">My checks</Link>
+                <Link to="/open-jobs" className="btn btn-ghost">Browse jobs</Link>
+              </>
+            )}
             <span className="user-chip">
               {user.name} · {user.role === "recruiter" ? "Recruiter" : "Candidate"}
             </span>
@@ -80,6 +89,8 @@ export default function App() {
           <Route path="/signup" element={<AuthPage key="signup" mode="signup" />} />
           <Route path="/jobs/:jobId" element={<RequireRole role="recruiter"><JobPage /></RequireRole>} />
           <Route path="/candidates/:candidateId" element={<RequireRole role="recruiter"><CandidatePage /></RequireRole>} />
+          <Route path="/open-jobs" element={<RequireRole role="candidate"><BrowseJobsPage /></RequireRole>} />
+          <Route path="/open-jobs/:jobId" element={<RequireRole role="candidate"><OpenJobPage /></RequireRole>} />
           <Route path="/checks/:checkId" element={<RequireRole role="candidate"><CheckPage /></RequireRole>} />
           <Route path="*" element={<p className="page-loading">Page not found. <Link to="/">Go home</Link></p>} />
         </Routes>
